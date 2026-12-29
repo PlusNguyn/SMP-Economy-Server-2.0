@@ -1,0 +1,10 @@
+# ============================================================
+# SỰ KIỆN TRADING (03_events/event_trading.sk)
+# Giao dịch với Dân Làng nhận hoàn tiền thưởng & điểm LV
+# ============================================================
+
+on player purchase:
+    if {em::active} is "TRADING":
+        set {_pay} to random integer between 180 and 450
+        emGiveMoney(player, {_pay}, "trading_event")
+        send action bar "&2[Trading] &aThưởng giao dịch +%emFormatMoney({_pay})%$" to player

@@ -1,0 +1,1452 @@
+# ============================================================
+# MÙA GIẢI 4 MỐC (03_events/season_pass.sk)
+# Copy & đồng bộ từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
+# - Chu kỳ: 8 ngày Minecraft = 1 mùa (cycle = floor({em::day} / 8))
+# - 10 chủ đề xoay vòng không lặp (history window 5)
+# - 4 mốc thưởng: Đồng / Bạc / Vàng / Kim Cương (quà VIP đủ 16 món từ vip_items.sk)
+# - Đua Top 1–3 cuối mùa + tích hợp ckCloseSeason() + mysteryEnsureSeason() + vqEnsureTodayState()
+# - Thay thế gọn các item không tồn tại ở bản mới:
+#     • Kim Cương phẩm chất -> Kim Cương / Khối Kim Cương
+#     • Mảnh Tiềm Năng -> Bình XP + cộng thẳng điểm LV
+#     • Cá quý taoCa() -> Cá/Nguyên liệu biển + tiền thưởng tương đương
+# - Lệnh: /muagiai [top | nhan | info | set <1..10> | reset | add <player> <số>]
+# ============================================================
+
+options:
+    prefix: &6[Mùa Giải]&r
+    gui-title: &6&l✦ MÙA GIẢI 4 MỐC ✦
+    max-move-step: 160
+    history-window: 5
+
+    hunt-1: 40
+    hunt-2: 100
+    hunt-3: 280
+    hunt-4: 500
+
+    mine-1: 80
+    mine-2: 200
+    mine-3: 550
+    mine-4: 1050
+
+    farm-1: 120
+    farm-2: 300
+    farm-3: 800
+    farm-4: 1500
+
+    fish-1: 20
+    fish-2: 50
+    fish-3: 140
+    fish-4: 250
+
+    explore-dist-1: 3000
+    explore-dist-2: 8000
+    explore-dist-3: 22000
+    explore-dist-4: 40000
+    explore-chest-1: 1
+    explore-chest-2: 2
+    explore-chest-3: 5
+    explore-chest-4: 8
+
+    battle-1: 50
+    battle-2: 130
+    battle-3: 400
+    battle-4: 700
+
+    merchant-1: 30
+    merchant-2: 80
+    merchant-3: 250
+    merchant-4: 500
+
+    builder-1: 100
+    builder-2: 200
+    builder-3: 400
+    builder-4: 1000
+
+    alchemy-1: 50
+    alchemy-2: 130
+    alchemy-3: 400
+    alchemy-4: 700
+
+    ranch-1: 40
+    ranch-2: 100
+    ranch-3: 300
+    ranch-4: 550
+
+    reward-hunt-1: 6000
+    reward-hunt-2: 18000
+    reward-hunt-3: 45000
+    reward-hunt-4: 120000
+
+    reward-mine-1: 6000
+    reward-mine-2: 18000
+    reward-mine-3: 45000
+    reward-mine-4: 120000
+
+    reward-farm-1: 5000
+    reward-farm-2: 15000
+    reward-farm-3: 40000
+    reward-farm-4: 100000
+
+    reward-fish-1: 6000
+    reward-fish-2: 18000
+    reward-fish-3: 45000
+    reward-fish-4: 120000
+
+    reward-explore-1: 6000
+    reward-explore-2: 18000
+    reward-explore-3: 45000
+    reward-explore-4: 120000
+
+    reward-battle-1: 8000
+    reward-battle-2: 22000
+    reward-battle-3: 55000
+    reward-battle-4: 140000
+
+    reward-merchant-1: 8000
+    reward-merchant-2: 22000
+    reward-merchant-3: 55000
+    reward-merchant-4: 140000
+
+    reward-builder-1: 7000
+    reward-builder-2: 20000
+    reward-builder-3: 50000
+    reward-builder-4: 130000
+
+    reward-alchemy-1: 8000
+    reward-alchemy-2: 22000
+    reward-alchemy-3: 55000
+    reward-alchemy-4: 140000
+
+    reward-ranch-1: 6000
+    reward-ranch-2: 18000
+    reward-ranch-3: 45000
+    reward-ranch-4: 120000
+
+    top1-money: 50000
+    top2-money: 30000
+    top3-money: 15000
+
+# ============================================================
+# 1. THÔNG TIN 10 CHỦ ĐỀ, MỤC TIÊU, PHẦN THƯỞNG & VIP POOL
+# ============================================================
+function seasonThemeName(t: number) :: text:
+    if {_t} is 1:
+        return "Mùa Săn Bắn"
+    if {_t} is 2:
+        return "Mùa Khai Mỏ"
+    if {_t} is 3:
+        return "Mùa Nông Nghiệp"
+    if {_t} is 4:
+        return "Mùa Ngư Phủ"
+    if {_t} is 5:
+        return "Mùa Thám Hiểm"
+    if {_t} is 6:
+        return "Mùa Đại Chiến"
+    if {_t} is 7:
+        return "Mùa Thương Nhân & Kho Báu"
+    if {_t} is 8:
+        return "Mùa Kiến Thiết & Chế Tạo"
+    if {_t} is 9:
+        return "Mùa Giả Kim & Phù Phép"
+    return "Mùa Chăn Nuôi & Thuần Hóa"
+
+function seasonThemeAlias(t: number) :: text:
+    if {_t} is 1:
+        set {_vpool::*} to "Mùa Thợ Săn", "Mùa Huyết Nguyệt", "Mùa Diệt Quái", "Mùa Săn Lùng" and "Mùa Dạ Sát"
+        return emPickVariant("season_alias_1", {_vpool::*})
+    if {_t} is 2:
+        set {_vpool::*} to "Mùa Đào Mỏ", "Mùa Địa Tâm", "Mùa Khoáng Thạch", "Mùa Vàng Đen" and "Mùa Huyết Mạch"
+        return emPickVariant("season_alias_2", {_vpool::*})
+    if {_t} is 3:
+        set {_vpool::*} to "Mùa Mùa Vàng", "Mùa Bội Thu", "Mùa Điền Viên", "Mùa Gặt Hái" and "Mùa Phì Nhiêu"
+        return emPickVariant("season_alias_3", {_vpool::*})
+    if {_t} is 4:
+        set {_vpool::*} to "Mùa Hải Vương", "Mùa Ra Khơi", "Mùa Câu Cá", "Mùa Thủy Thần" and "Mùa Sóng Bạc"
+        return emPickVariant("season_alias_4", {_vpool::*})
+    if {_t} is 5:
+        set {_vpool::*} to "Mùa Viễn Chinh", "Mùa Lữ Hành", "Mùa Khai Phá", "Mùa Chinh Phục" and "Mùa Vạn Dặm"
+        return emPickVariant("season_alias_5", {_vpool::*})
+    if {_t} is 6:
+        set {_vpool::*} to "Mùa Chiến Thần", "Mùa Huyết Chiến", "Mùa Đấu Trường", "Mùa Lửa Máu" and "Mùa Thiết Huyết"
+        return emPickVariant("season_alias_6", {_vpool::*})
+    if {_t} is 7:
+        set {_vpool::*} to "Mùa Đại Gia", "Mùa Phú Thương", "Mùa Tài Lộc", "Mùa Hoàng Kim" and "Mùa Tầm Bảo"
+        return emPickVariant("season_alias_7", {_vpool::*})
+    if {_t} is 8:
+        set {_vpool::*} to "Mùa Thợ Cả", "Mùa Kiến Tạo", "Mùa Kỳ Quan", "Mùa Nghệ Nhân" and "Mùa Xây Thành"
+        return emPickVariant("season_alias_8", {_vpool::*})
+    if {_t} is 9:
+        set {_vpool::*} to "Mùa Pháp Sư", "Mùa Ma Pháp", "Mùa Luyện Đan", "Mùa Cổ Ngữ" and "Mùa Bí Pháp"
+        return emPickVariant("season_alias_9", {_vpool::*})
+    set {_vpool::*} to "Mùa Mục Đồng", "Mùa Thuần Dưỡng", "Mùa Muông Thú", "Mùa Trang Trại" and "Mùa Sinh Sôi"
+    return emPickVariant("season_alias_10", {_vpool::*})
+
+function seasonCurrentThemeName() :: text:
+    if {season::alias} is set:
+        if {season::alias} is not "<none>":
+            if {season::alias} is not "":
+                return {season::alias}
+    return seasonThemeName({season::theme} ? 1)
+
+function seasonThemeSubtitle(t: number) :: text:
+    if {_t} is 1:
+        set {_vpool::*} to "Đêm Săn Bắt Đầu", "Ánh Bạc Diệt Ma", "Lưỡi Kiếm Thợ Săn" and "Bóng Tối Thức Tỉnh"
+        return emPickVariant("season_sub_1", {_vpool::*})
+    if {_t} is 2:
+        set {_vpool::*} to "Tiếng Cuốc Vang Vọng", "Kho Báu Lòng Đất", "Huyết Mạch Khoáng Sản" and "Khám Phá Độ Sâu"
+        return emPickVariant("season_sub_2", {_vpool::*})
+    if {_t} is 3:
+        set {_vpool::*} to "Cánh Đồng Vàng Ươm", "Mùa Màng Bội Thu", "Hạt Giống Thịnh Vượng" and "Lộc Trời Ban Phát"
+        return emPickVariant("season_sub_3", {_vpool::*})
+    if {_t} is 4:
+        set {_vpool::*} to "Đại Dương Vẫy Gọi", "Bí Ẩn Đáy Biển", "Cần Thủ Huyền Thoại" and "Ngư Ông Đắc Lợi"
+        return emPickVariant("season_sub_4", {_vpool::*})
+    if {_t} is 5:
+        set {_vpool::*} to "Chân Trời Mới", "Kho Báu Cổ Đại", "Bước Chân Tiên Phong" and "Đường Dài Vạn Dặm"
+        return emPickVariant("season_sub_5", {_vpool::*})
+    if {_t} is 6:
+        set {_vpool::*} to "Bão Lửa Chiến Trường", "Thử Thách Sinh Tử", "Huyền Thoại Diệt Quỷ" and "Bản Lĩnh Chiến Binh"
+        return emPickVariant("season_sub_6", {_vpool::*})
+    if {_t} is 7:
+        set {_vpool::*} to "Chợ Phiên Thịnh Vượng", "Săn Lùng Kỳ Trân", "Thương Hội Hoàng Kim" and "Túi Tiền Rủng Rỉnh"
+        return emPickVariant("season_sub_7", {_vpool::*})
+    if {_t} is 8:
+        set {_vpool::*} to "Kỷ Nguyên Xây Dựng", "Bàn Tay Vàng", "Đế Chế Trỗi Dậy" and "Tuyệt Tác Kiến Trúc"
+        return emPickVariant("season_sub_8", {_vpool::*})
+    if {_t} is 9:
+        set {_vpool::*} to "Tháp Pháp Sư Sáng Rực", "Bí Mật Bùa Chú", "Cơn Sốt Phù Phép" and "Lò Thuốc Huyền Bí"
+        return emPickVariant("season_sub_9", {_vpool::*})
+    set {_vpool::*} to "Trang Trại Bình Yên", "Bậc Thầy Thuần Dưỡng", "Vương Quốc Muông Thú" and "Tri Kỷ Muôn Loài"
+    return emPickVariant("season_sub_10", {_vpool::*})
+
+function seasonThemeGoalHint(t: number) :: text:
+    if {_t} is 1:
+        return "Hạ quái tự nhiên (Trăng Non x2 điểm, chặn Spawner)"
+    if {_t} is 2:
+        return "Đào quặng tự nhiên (không Silk Touch, không tính đặt lại)"
+    if {_t} is 3:
+        return "Thu hoạch nông sản chín (Lúa, Cà rốt, Khoai, Củ dền, Bí, Dưa)"
+    if {_t} is 4:
+        return "Câu cá thành công (cá quý tính x3 tiến độ)"
+    if {_t} is 5:
+        return "Di chuyển đường dài + mở rương tự nhiên"
+    if {_t} is 6:
+        return "Hạ quái Nether/End (+2đ), Trăng Non (+5đ), Boss Đêm (+50đ)"
+    if {_t} is 7:
+        return "Giao dịch dân làng (+5đ), quay /vongquay (+5đ), mua /bian hoặc /choden (+10đ)"
+    if {_t} is 8:
+        return "Đặt block xây dựng đã chế tác (+1đ) & chế tạo đồ bậc cao (+3..+30đ)"
+    if {_t} is 9:
+        return "Phù phép (+10đ, mốc 30 +25đ), ghép Đe (+15đ) & pha thuốc (+5đ)"
+    return "Nhân giống thú (+5đ), cắt lông cừu/lấy mật (+2đ) & thuần hóa thú (+20đ)"
+
+function seasonTarget(t: number, tier: number) :: number:
+    if {_t} is 1:
+        if {_tier} is 1:
+            return {@hunt-1}
+        if {_tier} is 2:
+            return {@hunt-2}
+        if {_tier} is 3:
+            return {@hunt-3}
+        return {@hunt-4}
+    if {_t} is 2:
+        if {_tier} is 1:
+            return {@mine-1}
+        if {_tier} is 2:
+            return {@mine-2}
+        if {_tier} is 3:
+            return {@mine-3}
+        return {@mine-4}
+    if {_t} is 3:
+        if {_tier} is 1:
+            return {@farm-1}
+        if {_tier} is 2:
+            return {@farm-2}
+        if {_tier} is 3:
+            return {@farm-3}
+        return {@farm-4}
+    if {_t} is 4:
+        if {_tier} is 1:
+            return {@fish-1}
+        if {_tier} is 2:
+            return {@fish-2}
+        if {_tier} is 3:
+            return {@fish-3}
+        return {@fish-4}
+    if {_t} is 5:
+        if {_tier} is 1:
+            return {@explore-dist-1}
+        if {_tier} is 2:
+            return {@explore-dist-2}
+        if {_tier} is 3:
+            return {@explore-dist-3}
+        return {@explore-dist-4}
+    if {_t} is 6:
+        if {_tier} is 1:
+            return {@battle-1}
+        if {_tier} is 2:
+            return {@battle-2}
+        if {_tier} is 3:
+            return {@battle-3}
+        return {@battle-4}
+    if {_t} is 7:
+        if {_tier} is 1:
+            return {@merchant-1}
+        if {_tier} is 2:
+            return {@merchant-2}
+        if {_tier} is 3:
+            return {@merchant-3}
+        return {@merchant-4}
+    if {_t} is 8:
+        if {_tier} is 1:
+            return {@builder-1}
+        if {_tier} is 2:
+            return {@builder-2}
+        if {_tier} is 3:
+            return {@builder-3}
+        return {@builder-4}
+    if {_t} is 9:
+        if {_tier} is 1:
+            return {@alchemy-1}
+        if {_tier} is 2:
+            return {@alchemy-2}
+        if {_tier} is 3:
+            return {@alchemy-3}
+        return {@alchemy-4}
+    if {_tier} is 1:
+        return {@ranch-1}
+    if {_tier} is 2:
+        return {@ranch-2}
+    if {_tier} is 3:
+        return {@ranch-3}
+    return {@ranch-4}
+
+function seasonChestTarget(tier: number) :: number:
+    if {_tier} is 1:
+        return {@explore-chest-1}
+    if {_tier} is 2:
+        return {@explore-chest-2}
+    if {_tier} is 3:
+        return {@explore-chest-3}
+    return {@explore-chest-4}
+
+function seasonRewardMoney(t: number, tier: number) :: number:
+    if {_t} is 1:
+        if {_tier} is 1:
+            return {@reward-hunt-1}
+        if {_tier} is 2:
+            return {@reward-hunt-2}
+        if {_tier} is 3:
+            return {@reward-hunt-3}
+        return {@reward-hunt-4}
+    if {_t} is 2:
+        if {_tier} is 1:
+            return {@reward-mine-1}
+        if {_tier} is 2:
+            return {@reward-mine-2}
+        if {_tier} is 3:
+            return {@reward-mine-3}
+        return {@reward-mine-4}
+    if {_t} is 3:
+        if {_tier} is 1:
+            return {@reward-farm-1}
+        if {_tier} is 2:
+            return {@reward-farm-2}
+        if {_tier} is 3:
+            return {@reward-farm-3}
+        return {@reward-farm-4}
+    if {_t} is 4:
+        if {_tier} is 1:
+            return {@reward-fish-1}
+        if {_tier} is 2:
+            return {@reward-fish-2}
+        if {_tier} is 3:
+            return {@reward-fish-3}
+        return {@reward-fish-4}
+    if {_t} is 5:
+        if {_tier} is 1:
+            return {@reward-explore-1}
+        if {_tier} is 2:
+            return {@reward-explore-2}
+        if {_tier} is 3:
+            return {@reward-explore-3}
+        return {@reward-explore-4}
+    if {_t} is 6:
+        if {_tier} is 1:
+            return {@reward-battle-1}
+        if {_tier} is 2:
+            return {@reward-battle-2}
+        if {_tier} is 3:
+            return {@reward-battle-3}
+        return {@reward-battle-4}
+    if {_t} is 7:
+        if {_tier} is 1:
+            return {@reward-merchant-1}
+        if {_tier} is 2:
+            return {@reward-merchant-2}
+        if {_tier} is 3:
+            return {@reward-merchant-3}
+        return {@reward-merchant-4}
+    if {_t} is 8:
+        if {_tier} is 1:
+            return {@reward-builder-1}
+        if {_tier} is 2:
+            return {@reward-builder-2}
+        if {_tier} is 3:
+            return {@reward-builder-3}
+        return {@reward-builder-4}
+    if {_t} is 9:
+        if {_tier} is 1:
+            return {@reward-alchemy-1}
+        if {_tier} is 2:
+            return {@reward-alchemy-2}
+        if {_tier} is 3:
+            return {@reward-alchemy-3}
+        return {@reward-alchemy-4}
+    if {_tier} is 1:
+        return {@reward-ranch-1}
+    if {_tier} is 2:
+        return {@reward-ranch-2}
+    if {_tier} is 3:
+        return {@reward-ranch-3}
+    return {@reward-ranch-4}
+
+function seasonVipPool(t: number) :: texts:
+    if {_t} is 1:
+        return "hunt_blade", "hunter_bow" and "rider_spear"
+    if {_t} is 2:
+        return "mine_3x3", "tunnel_pick" and "ranch_shovel"
+    if {_t} is 3:
+        return "farm_scythe" and "ranch_shovel"
+    if {_t} is 4:
+        return "fish_rod" and "merchant_crown"
+    if {_t} is 5:
+        return "explore_boots", "winter_elytra" and "rider_spear"
+    if {_t} is 6:
+        return "battle_chest", "war_mace" and "fortress_shield"
+    if {_t} is 7:
+        return "merchant_crown", "fish_rod" and "explore_boots"
+    if {_t} is 8:
+        return "builder_axe", "fortress_shield", "tunnel_pick" and "winter_elytra"
+    if {_t} is 9:
+        return "alchemy_leggings", "hunter_bow" and "war_mace"
+    return "ranch_shovel", "rider_spear" and "farm_scythe"
+
+function seasonVipPoolLabel(t: number) :: text:
+    if {_t} is 1:
+        return "Kiếm Huyết Nguyệt / Cung Thần Xạ / Giáo Kỵ Sĩ"
+    if {_t} is 2:
+        return "Cúp Địa Tâm 3x3 / Cúp Mũi Khoan / Xẻng Địa Chủ 3x3"
+    if {_t} is 3:
+        return "Cuốc Thần Nông 3x3 / Xẻng Địa Chủ 3x3"
+    if {_t} is 4:
+        return "Cần Hải Vương / Mũ Chiêu Tài"
+    if {_t} is 5:
+        return "Giày Lữ Khách / Cánh Bắc Cực / Giáo Kỵ Sĩ"
+    if {_t} is 6:
+        return "Giáp Chiến Thần / Chùy Cuồng Lôi / Khiên Pháo Đài"
+    if {_t} is 7:
+        return "Mũ Chiêu Tài / Cần Hải Vương / Giày Lữ Khách"
+    if {_t} is 8:
+        return "Rìu Kiến Trúc / Khiên Pháo Đài / Cúp 2x1x5 / Cánh Bắc Cực"
+    if {_t} is 9:
+        return "Quần Pháp Sư / Cung Thần Xạ / Chùy Cuồng Lôi"
+    return "Xẻng Địa Chủ 3x3 / Giáo Kỵ Sĩ / Cuốc Thần Nông 3x3"
+
+function seasonTierLabel(tier: number) :: text:
+    if {_tier} is 1:
+        return "&6Mốc Đồng"
+    if {_tier} is 2:
+        return "&fMốc Bạc"
+    if {_tier} is 3:
+        return "&e&lMốc Vàng"
+    return "&b&lMốc Kim Cương"
+
+function seasonRewardDesc(t: number, tier: number) :: text:
+    set {_m} to emFormatMoney(seasonRewardMoney({_t}, {_tier}))
+    if {_t} is 1:
+        if {_tier} is 1:
+            return "%{_m}%$ + 4x Táo Vàng + 16x Bình XP"
+        if {_tier} is 2:
+            return "%{_m}%$ + 4x Kim Cương + Sách Sắc Bén III"
+        if {_tier} is 3:
+            return "%{_m}%$ + Kiếm Netherite (Sắc Bén IV, Bền Bỉ III) + Táo Enchant"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(1)%) + 32x Bình XP + 2x Táo Enchant"
+    if {_t} is 2:
+        if {_tier} is 1:
+            return "%{_m}%$ + 8x Kim Cương + 24x Bình XP"
+        if {_tier} is 2:
+            return "%{_m}%$ + 2x Khối Kim Cương + Sách Gia Tài III"
+        if {_tier} is 3:
+            return "%{_m}%$ + Cuốc Netherite (Hiệu Suất V, Bền Bỉ III) + 2x Netherite"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(2)%) + 4x Mảnh Cổ Vật + 4x Khối Kim Cương"
+    if {_t} is 3:
+        if {_tier} is 1:
+            return "%{_m}%$ + 64x Bột Xương + 32x Cà Rốt Vàng"
+        if {_tier} is 2:
+            return "%{_m}%$ + 16x Cà Rốt Vàng + 16x Khoai Tây Nướng"
+        if {_tier} is 3:
+            return "%{_m}%$ + Cuốc Ruộng Netherite (Gia Tài III, Hiệu Suất IV, Bền Bỉ III) + 12x Kim Cương"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(3)%) + 32x Cà Rốt Vàng + 2x Táo Enchant"
+    if {_t} is 4:
+        if {_tier} is 1:
+            return "%{_m}%$ + 5.000$ phụ cấp cá + 16x Bình XP"
+        if {_tier} is 2:
+            return "%{_m}%$ + 12.000$ phụ cấp cá + 4x Vỏ Ốc Anh Vũ"
+        if {_tier} is 3:
+            return "%{_m}%$ + Cần Câu Thần (May Mắn III, Nhử Mồi III, Bền Bỉ III) + Đinh Ba"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(4)%) + Đinh Ba (Loyalty III, Impaling IV) + 25.000$"
+    if {_t} is 5:
+        if {_tier} is 1:
+            return "%{_m}%$ + 32x Pháo Hoa + 16x Thịt Bò Nướng"
+        if {_tier} is 2:
+            return "%{_m}%$ + 16x Ngọc Ender + 2x Khối Kim Cương"
+        if {_tier} is 3:
+            return "%{_m}%$ + Elytra + Totem Bất Tử"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(5)%) + Elytra/Bùa + Totem + 32x Pháo Hoa"
+    if {_t} is 6:
+        if {_tier} is 1:
+            return "%{_m}%$ + 16x Bình XP + Sách Bảo Vệ IV"
+        if {_tier} is 2:
+            return "%{_m}%$ + 32x Bình XP + Sách Vô Tận + Quần Netherite (Bảo Vệ IV)"
+        if {_tier} is 3:
+            return "%{_m}%$ + 48x Bình XP + Áo Giáp Netherite (Bảo Vệ IV, Bền Bỉ III) + Totem"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(6)%) + 64x Bình XP + 1x Khối Netherite + Totem"
+    if {_t} is 7:
+        if {_tier} is 1:
+            return "%{_m}%$ + 1x Vé Quay /vongquay + 4x Khối Vàng"
+        if {_tier} is 2:
+            return "%{_m}%$ + 2x Vé Quay /vongquay + 4x Khối Kim Cương"
+        if {_tier} is 3:
+            return "%{_m}%$ + 3x Vé Quay /vongquay + 1x Bùa Đặc Biệt + 4x Khối Ngọc LB"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(7)%) + 5x Vé Quay + 2x Bùa Đặc Biệt + 8x Khối Kim Cương"
+    if {_t} is 8:
+        if {_tier} is 1:
+            return "%{_m}%$ + 16x Đèn Lồng + 64x Khối Thạch Anh"
+        if {_tier} is 2:
+            return "%{_m}%$ + 1x Hộp Shulker + Khuôn Spire"
+        if {_tier} is 3:
+            return "%{_m}%$ + 1x Beacon + Elytra + Khuôn Silence"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(8)%) + 2x Beacon + 2x Shulker + Elytra/Bùa"
+    if {_t} is 9:
+        if {_tier} is 1:
+            return "%{_m}%$ + 32x Bình XP + 16x Ngọc Lưu Ly"
+        if {_tier} is 2:
+            return "%{_m}%$ + 64x Bình XP + 1x Táo Vàng Phù Phép"
+        if {_tier} is 3:
+            return "%{_m}%$ + Sách Mending + 2x Táo Enchant + Conduit"
+        return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(9)%) + 2x Mending + Cuộn Rèn Miễn Phí + 3x Táo Enchant + Beacon"
+    if {_tier} is 1:
+        return "%{_m}%$ + 1x Yên Cương + 4x Thẻ Tên"
+    if {_tier} is 2:
+        return "%{_m}%$ + Giáp Ngựa Kim Cương + 2x Trứng Gấu Trúc + 2x Trứng Axolotl"
+    if {_tier} is 3:
+        return "%{_m}%$ + 2x Trứng Dân Làng + 2x Trứng Cá Heo + 4x Thẻ Tên + Giáp Ngựa Kim Cương"
+    return "%{_m}%$ + 1x VIP ngẫu nhiên (%seasonVipPoolLabel(10)%) + 2x Dân Làng + 2x Cá Heo + 2x Gấu Trúc + Bùa Hộ Mệnh"
+
+function seasonGiveItemSafe(p: player, it: item):
+    vqGiveItemSafe({_p}, {_it}, "Quà Mùa Giải")
+
+function seasonDeliverPending(p: player):
+    set {_uuid} to uuid of {_p}
+    if amount of {season::top-pending-msg::%{_uuid}%::*} > 0:
+        loop {season::top-pending-msg::%{_uuid}%::*}:
+            send "{@prefix} %loop-value%" to {_p}
+        delete {season::top-pending-msg::%{_uuid}%::*}
+    if amount of {season::top-pending-items::%{_uuid}%::*} <= 0:
+        stop
+    loop {season::top-pending-items::%{_uuid}%::*}:
+        vqGiveItemSafe({_p}, loop-value, "Quà Top Mùa Giải")
+    delete {season::top-pending-items::%{_uuid}%::*}
+
+function seasonRollAndGiveVip(p: player, t: number) :: text:
+    set {_pool::*} to seasonVipPool({_t})
+    set {_pickId} to a random element out of {_pool::*}
+    set {_vipItem} to vipBuildAnyItem({_pickId})
+    seasonGiveItemSafe({_p}, {_vipItem})
+    send "{@prefix} &d✦ Bạn nhận được quà VIP ngẫu nhiên: %name of {_vipItem}%&d!" to {_p}
+    return {_pickId}
+
+# ============================================================
+# 2. VÒNG ĐỜI MÙA GIẢI & ĐUA TOP 1–3
+# ============================================================
+function seasonRecordHistory(theme: number):
+    add {_theme} to {season::history::*}
+    while size of {season::history::*} > {@history-window}:
+        set {_firstIdx} to first element of indices of {season::history::*}
+        delete {season::history::%{_firstIdx}%}
+
+function seasonPickNextTheme(avoidTheme: number) :: number:
+    delete {_avail::*}
+    loop integers from 1 to 10:
+        set {_cand} to loop-value
+        if {_cand} is {_avoidTheme}:
+            continue
+        set {_recent} to false
+        loop {season::history::*}:
+            if loop-value-2 is {_cand}:
+                set {_recent} to true
+                stop loop
+        if {_recent} is false:
+            add {_cand} to {_avail::*}
+    if size of {_avail::*} <= 0:
+        loop integers from 1 to 10:
+            if loop-value is not {_avoidTheme}:
+                add loop-value to {_avail::*}
+    set {_pick} to a random element out of {_avail::*}
+    seasonRecordHistory({_pick})
+    return {_pick}
+
+function seasonGetTopUUIDs(limit: number) :: texts:
+    delete {_top::*}
+    delete {_picked::*}
+    loop {_limit} times:
+        set {_bestVal} to 0
+        delete {_bestUUID}
+        loop {season::progress::*}:
+            if {_picked::%loop-index%} is not true:
+                set {_val} to floor(loop-value-2)
+                if {_val} > {_bestVal}:
+                    set {_bestVal} to {_val}
+                    set {_bestUUID} to loop-index
+        if {_bestUUID} is set:
+            set {_picked::%{_bestUUID}%} to true
+            add {_bestUUID} to {_top::*}
+    return {_top::*}
+
+function seasonTopRankLabel(rank: number) :: text:
+    if {_rank} is 1:
+        return "&6&l🥇 TOP 1 QUÁN QUÂN"
+    if {_rank} is 2:
+        return "&b&l🥈 TOP 2 Á QUÂN"
+    return "&e&l🥉 TOP 3 QUÝ QUÂN"
+
+function seasonTopMoney(rank: number) :: number:
+    if {_rank} is 1:
+        return {@top1-money}
+    if {_rank} is 2:
+        return {@top2-money}
+    return {@top3-money}
+
+function seasonTopRewardSummary(rank: number) :: text:
+    set {_m} to emFormatMoney(seasonTopMoney({_rank}))
+    if {_rank} is 1:
+        return "%{_m}%$ + 1x Vé Quay + 32x Bình XP + 1x Bùa Đặc Biệt + 1x Táo Enchant"
+    if {_rank} is 2:
+        return "%{_m}%$ + 1x Vé Quay + 24x Bình XP"
+    return "%{_m}%$ + 1x Vé Quay + 16x Bình XP"
+
+function seasonAwardTopWinners(oldId: number, oldTheme: number):
+    delete {season::pending-rank-lines::*}
+    set {_topUUIDs::*} to seasonGetTopUUIDs(3)
+    if size of {_topUUIDs::*} <= 0:
+        stop
+    set {_themeName} to {season::alias} ? seasonThemeName({_oldTheme})
+    add "&6══════════════════════════════════════════════════" to {season::pending-rank-lines::*}
+    add "{@prefix} &e&l★ TỔNG KẾT ĐUA TOP MÙA GIẢI #%{_oldId}% &7(%{_themeName}%) &e&l★" to {season::pending-rank-lines::*}
+    set {_rank} to 0
+    loop {_topUUIDs::*}:
+        add 1 to {_rank}
+        set {_uuid} to loop-value
+        set {_score} to floor({season::progress::%{_uuid}%} ? 0)
+        set {_offP} to {_uuid} parsed as offline player
+        set {_pname} to {season::names::%{_uuid}%} ? (name of {_offP} ? "Người chơi")
+        set {_money} to seasonTopMoney({_rank})
+        emGiveMoney({_offP}, {_money}, "season_top")
+        set {_rankLabel} to seasonTopRankLabel({_rank})
+        if {_rank} is 1:
+            set {season::last-title::%{_uuid}%} to "&6&l👑 Quán Quân Mùa #%{_oldId}%"
+        else if {_rank} is 2:
+            set {season::last-title::%{_uuid}%} to "&b&l🥈 Á Quân Mùa #%{_oldId}%"
+        else:
+            set {season::last-title::%{_uuid}%} to "&e&l🥉 Quý Quân Mùa #%{_oldId}%"
+        delete {_items::*}
+        add vqBuildFreeTicket(1) to {_items::*}
+        if {_rank} is 1:
+            add 32 of experience bottle to {_items::*}
+            set {_charms::*} to vqSpecialIds()
+            set {_pickCharm} to a random element out of {_charms::*}
+            add vqBuildCharmItem({_pickCharm}) to {_items::*}
+            add 1 of enchanted golden apple to {_items::*}
+        else if {_rank} is 2:
+            add 24 of experience bottle to {_items::*}
+        else:
+            add 16 of experience bottle to {_items::*}
+        add "%{_rankLabel}%&f: &a%{_pname}% &8(&e%{_score}% điểm&8) &7— Thưởng: &6%seasonTopRewardSummary({_rank})%" to {season::pending-rank-lines::*}
+        set {_onlineP} to {_uuid} parsed as player
+        if {_onlineP} is online:
+            loop {_items::*}:
+                seasonGiveItemSafe({_onlineP}, loop-value-2)
+            play sound "ui.toast.challenge_complete" with volume 1 and pitch 1.15 to {_onlineP}
+        else:
+            add "&aChúc mừng bạn đạt %{_rankLabel}% &acủa Mùa #%{_oldId}% &f(%{season::last-title::%{_uuid}%}%&f)! Tiền &6+%emFormatMoney({_money})%$ &ađã cộng, quà đã lưu vào /tui!" to {season::top-pending-msg::%{_uuid}%::*}
+            loop {_items::*}:
+                add loop-value-2 to {season::top-pending-items::%{_uuid}%::*}
+    add "&6══════════════════════════════════════════════════" to {season::pending-rank-lines::*}
+
+function seasonClearCycleProgress():
+    delete {season::progress::*}
+    delete {season::chests::*}
+    delete {season::claimed::*}
+    delete {season::notified::*}
+    delete {season::looted-loc::*}
+    delete {season::build-locs::*}
+    delete {season::last-loc::*}
+    delete {season::last-world::*}
+    delete {season::pending-chest::*}
+    delete {season::pending-chest-at::*}
+    delete {season::names::*}
+
+function seasonStartNewCycle(cycle: number):
+    set {_prevTheme} to {season::theme} ? 0
+    if {season::skip-next-reward} is true:
+        delete {season::skip-next-reward}
+        delete {season::pending-rank-lines::*}
+        if {season::id} is set:
+            ckCloseSeason({season::id}, false, false)
+    else if {season::id} is set:
+        seasonAwardTopWinners({season::id}, {_prevTheme})
+        ckCloseSeason({season::id}, true, false)
+    seasonClearCycleProgress()
+    set {season::cycle} to {_cycle}
+    set {season::id} to {_cycle} + 1
+    set {ck::season-id} to {season::id}
+    set {season::theme} to seasonPickNextTheme({_prevTheme})
+    set {season::subtitle} to seasonThemeSubtitle({season::theme})
+    set {season::alias} to seasonThemeAlias({season::theme})
+    mysteryEnsureSeason()
+    vqEnsureTodayState()
+    set {_rankLines::*} to {season::pending-rank-lines::*}
+    delete {season::pending-rank-lines::*}
+    emAnnounceTitleOnly("&6&lMÙA GIẢI #%{season::id}%", "&e%{season::alias}% &7— %{season::subtitle}%", "ui.toast.challenge_complete", {_rankLines::*})
+
+function seasonRemainingText() :: text:
+    set {_day} to max(0, {em::day} ? 0)
+    set {_pha} to mod({_day}, 8)
+    set {_daysLeft} to 8 - {_pha}
+    return "%{_daysLeft}% ngày game"
+
+function seasonProgressBar(cur: number, max: number) :: text:
+    if {_max} <= 0:
+        return "&a■■■■■■■■■■"
+    set {_filled} to min(10, max(0, floor({_cur} / {_max} * 10)))
+    set {_empty} to 10 - {_filled}
+    set {_bar} to "&a"
+    loop {_filled} times:
+        set {_bar} to "%{_bar}%■"
+    set {_bar} to "%{_bar}%&8"
+    loop {_empty} times:
+        set {_bar} to "%{_bar}%■"
+    return {_bar}
+
+function seasonHasReached(p: player, tier: number) :: boolean:
+    set {_uuid} to uuid of {_p}
+    set {_t} to {season::theme} ? 1
+    set {_prog} to {season::progress::%{_uuid}%} ? 0
+    if {_prog} < seasonTarget({_t}, {_tier}):
+        return false
+    if {_t} is 5:
+        if ({season::chests::%{_uuid}%} ? 0) < seasonChestTarget({_tier}):
+            return false
+    return true
+
+function seasonCheckMilestones(p: player):
+    set {_uuid} to uuid of {_p}
+    loop integers from 1 to 4:
+        set {_tier} to loop-value
+        if seasonHasReached({_p}, {_tier}) is true:
+            if {season::notified::%{_uuid}%::%{_tier}%} is not true:
+                set {season::notified::%{_uuid}%::%{_tier}%} to true
+                send formatted "{@prefix} &a✔ Đạt %seasonTierLabel({_tier})%&a! <hover:show_text:'<yellow>Nhấp để mở Mùa Giải nhận thưởng'><click:run_command:'/muagiai'>&e&n[Mở /muagiai]</click></hover>" to {_p}
+                play sound "entity.player.levelup" with volume 0.7 and pitch 1.3 to {_p}
+
+function seasonAddProgress(p: player, amount: number, showBar: boolean):
+    if {_amount} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {season::names::%{_uuid}%} to name of {_p}
+    add {_amount} to {season::progress::%{_uuid}%}
+    if {_showBar} is true:
+        set {_cur} to floor({season::progress::%{_uuid}%})
+        set {_goal} to seasonTarget({season::theme} ? 1, 4)
+        send action bar "&6[Mùa Giải] &a+%{_amount}%đ &7(%{_cur}%/%{_goal}%)" to {_p}
+    seasonCheckMilestones({_p})
+
+function seasonGiveTierReward(p: player, t: number, tier: number):
+    set {_money} to seasonRewardMoney({_t}, {_tier})
+    emGiveMoney({_p}, {_money}, "season_milestone")
+    if {_t} is 1:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 4 of golden apple)
+            seasonGiveItemSafe({_p}, 16 of experience bottle)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 4 of diamond)
+            set {_book} to enchanted book
+            add sharpness 3 to stored enchantments of {_book}
+            seasonGiveItemSafe({_p}, {_book})
+        else if {_tier} is 3:
+            set {_sword} to 1 of netherite sword
+            enchant {_sword} with sharpness 4
+            enchant {_sword} with unbreaking 3
+            seasonGiveItemSafe({_p}, {_sword})
+            seasonGiveItemSafe({_p}, 1 of enchanted golden apple)
+        else:
+            seasonRollAndGiveVip({_p}, 1)
+            seasonGiveItemSafe({_p}, 32 of experience bottle)
+            seasonGiveItemSafe({_p}, 2 of enchanted golden apple)
+            lvAddXp({_p}, 600)
+    else if {_t} is 2:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 8 of diamond)
+            seasonGiveItemSafe({_p}, 24 of experience bottle)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 2 of diamond block)
+            set {_book} to enchanted book
+            add fortune 3 to stored enchantments of {_book}
+            seasonGiveItemSafe({_p}, {_book})
+        else if {_tier} is 3:
+            set {_pick} to 1 of netherite pickaxe
+            enchant {_pick} with efficiency 5
+            enchant {_pick} with unbreaking 3
+            seasonGiveItemSafe({_p}, {_pick})
+            seasonGiveItemSafe({_p}, 2 of netherite ingot)
+        else:
+            seasonRollAndGiveVip({_p}, 2)
+            seasonGiveItemSafe({_p}, 4 of ancient debris)
+            seasonGiveItemSafe({_p}, 4 of diamond block)
+    else if {_t} is 3:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 64 of bone meal)
+            seasonGiveItemSafe({_p}, 32 of golden carrot)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 16 of golden carrot)
+            seasonGiveItemSafe({_p}, 16 of baked potato)
+        else if {_tier} is 3:
+            set {_hoe} to 1 of netherite hoe
+            enchant {_hoe} with fortune 3
+            enchant {_hoe} with efficiency 4
+            enchant {_hoe} with unbreaking 3
+            seasonGiveItemSafe({_p}, {_hoe})
+            seasonGiveItemSafe({_p}, 12 of diamond)
+        else:
+            seasonRollAndGiveVip({_p}, 3)
+            seasonGiveItemSafe({_p}, 32 of golden carrot)
+            seasonGiveItemSafe({_p}, 16 of baked potato)
+            seasonGiveItemSafe({_p}, 2 of enchanted golden apple)
+    else if {_t} is 4:
+        if {_tier} is 1:
+            emGiveMoney({_p}, 5000, "season_milestone_fish")
+            seasonGiveItemSafe({_p}, 16 of experience bottle)
+        else if {_tier} is 2:
+            emGiveMoney({_p}, 12000, "season_milestone_fish")
+            seasonGiveItemSafe({_p}, 4 of nautilus shell)
+        else if {_tier} is 3:
+            set {_rod} to 1 of fishing rod
+            enchant {_rod} with luck of the sea 3
+            enchant {_rod} with lure 3
+            enchant {_rod} with unbreaking 3
+            seasonGiveItemSafe({_p}, {_rod})
+            seasonGiveItemSafe({_p}, 1 of trident)
+        else:
+            seasonRollAndGiveVip({_p}, 4)
+            set {_tr} to 1 of trident
+            enchant {_tr} with loyalty 3
+            enchant {_tr} with impaling 4
+            seasonGiveItemSafe({_p}, {_tr})
+            emGiveMoney({_p}, 25000, "season_milestone_fish")
+    else if {_t} is 5:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 32 of firework rocket)
+            seasonGiveItemSafe({_p}, 16 of cooked beef)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 16 of ender pearl)
+            seasonGiveItemSafe({_p}, 2 of diamond block)
+        else if {_tier} is 3:
+            seasonGiveItemSafe({_p}, 1 of elytra)
+            seasonGiveItemSafe({_p}, 1 of totem of undying)
+        else:
+            set {_rolled5} to seasonRollAndGiveVip({_p}, 5)
+            if {_rolled5} is "winter_elytra":
+                set {_charms5::*} to vqSpecialIds()
+                set {_c5} to a random element out of {_charms5::*}
+                seasonGiveItemSafe({_p}, vqBuildCharmItem({_c5}))
+            else:
+                seasonGiveItemSafe({_p}, 1 of elytra)
+            seasonGiveItemSafe({_p}, 1 of totem of undying)
+            seasonGiveItemSafe({_p}, 32 of firework rocket)
+    else if {_t} is 6:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 16 of experience bottle)
+            set {_book} to enchanted book
+            add protection 4 to stored enchantments of {_book}
+            seasonGiveItemSafe({_p}, {_book})
+            lvAddXp({_p}, 250)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 32 of experience bottle)
+            set {_book} to enchanted book
+            add infinity 1 to stored enchantments of {_book}
+            seasonGiveItemSafe({_p}, {_book})
+            set {_leg} to 1 of netherite leggings
+            enchant {_leg} with protection 4
+            seasonGiveItemSafe({_p}, {_leg})
+            lvAddXp({_p}, 500)
+        else if {_tier} is 3:
+            seasonGiveItemSafe({_p}, 48 of experience bottle)
+            set {_chest} to 1 of netherite chestplate
+            enchant {_chest} with protection 4
+            enchant {_chest} with unbreaking 3
+            seasonGiveItemSafe({_p}, {_chest})
+            seasonGiveItemSafe({_p}, 1 of totem of undying)
+            lvAddXp({_p}, 800)
+        else:
+            seasonRollAndGiveVip({_p}, 6)
+            seasonGiveItemSafe({_p}, 64 of experience bottle)
+            seasonGiveItemSafe({_p}, 1 of netherite block)
+            seasonGiveItemSafe({_p}, 1 of totem of undying)
+            lvAddXp({_p}, 1500)
+    else if {_t} is 7:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, vqBuildFreeTicket(1))
+            seasonGiveItemSafe({_p}, 4 of gold block)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, vqBuildFreeTicket(2))
+            seasonGiveItemSafe({_p}, 4 of diamond block)
+        else if {_tier} is 3:
+            seasonGiveItemSafe({_p}, vqBuildFreeTicket(3))
+            set {_charms::*} to vqSpecialIds()
+            set {_pickCharm} to a random element out of {_charms::*}
+            seasonGiveItemSafe({_p}, vqBuildCharmItem({_pickCharm}))
+            seasonGiveItemSafe({_p}, 4 of emerald block)
+        else:
+            seasonRollAndGiveVip({_p}, 7)
+            seasonGiveItemSafe({_p}, vqBuildFreeTicket(5))
+            set {_charms::*} to vqSpecialIds()
+            set {_c1} to a random element out of {_charms::*}
+            set {_c2} to a random element out of {_charms::*}
+            seasonGiveItemSafe({_p}, vqBuildCharmItem({_c1}))
+            seasonGiveItemSafe({_p}, vqBuildCharmItem({_c2}))
+            seasonGiveItemSafe({_p}, 8 of diamond block)
+    else if {_t} is 8:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 16 of lantern)
+            seasonGiveItemSafe({_p}, 64 of quartz block)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 1 of shulker box)
+            seasonGiveItemSafe({_p}, 1 of spire armor trim smithing template)
+        else if {_tier} is 3:
+            seasonGiveItemSafe({_p}, 1 of beacon)
+            seasonGiveItemSafe({_p}, 1 of elytra)
+            seasonGiveItemSafe({_p}, 1 of silence armor trim smithing template)
+        else:
+            set {_rolled8} to seasonRollAndGiveVip({_p}, 8)
+            seasonGiveItemSafe({_p}, 2 of beacon)
+            seasonGiveItemSafe({_p}, 2 of shulker box)
+            if {_rolled8} is "winter_elytra":
+                set {_charms8::*} to vqSpecialIds()
+                set {_c8} to a random element out of {_charms8::*}
+                seasonGiveItemSafe({_p}, vqBuildCharmItem({_c8}))
+            else:
+                seasonGiveItemSafe({_p}, 1 of elytra)
+    else if {_t} is 9:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 32 of experience bottle)
+            seasonGiveItemSafe({_p}, 16 of lapis lazuli)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 64 of experience bottle)
+            seasonGiveItemSafe({_p}, 1 of enchanted golden apple)
+        else if {_tier} is 3:
+            set {_book} to enchanted book
+            add mending 1 to stored enchantments of {_book}
+            seasonGiveItemSafe({_p}, {_book})
+            seasonGiveItemSafe({_p}, 2 of enchanted golden apple)
+            seasonGiveItemSafe({_p}, 1 of conduit)
+        else:
+            seasonRollAndGiveVip({_p}, 9)
+            set {_m1} to enchanted book
+            add mending 1 to stored enchantments of {_m1}
+            set {_m2} to enchanted book
+            add mending 1 to stored enchantments of {_m2}
+            seasonGiveItemSafe({_p}, {_m1})
+            seasonGiveItemSafe({_p}, {_m2})
+            seasonGiveItemSafe({_p}, vqBuildCharmItem("smith"))
+            seasonGiveItemSafe({_p}, 3 of enchanted golden apple)
+            seasonGiveItemSafe({_p}, 1 of beacon)
+    else:
+        if {_tier} is 1:
+            seasonGiveItemSafe({_p}, 1 of saddle)
+            seasonGiveItemSafe({_p}, 4 of name tag)
+        else if {_tier} is 2:
+            seasonGiveItemSafe({_p}, 1 of diamond horse armor)
+            seasonGiveItemSafe({_p}, 2 of panda spawn egg)
+            seasonGiveItemSafe({_p}, 2 of axolotl spawn egg)
+        else if {_tier} is 3:
+            seasonGiveItemSafe({_p}, 2 of villager spawn egg)
+            seasonGiveItemSafe({_p}, 2 of dolphin spawn egg)
+            seasonGiveItemSafe({_p}, 4 of name tag)
+            seasonGiveItemSafe({_p}, 1 of diamond horse armor)
+        else:
+            seasonRollAndGiveVip({_p}, 10)
+            seasonGiveItemSafe({_p}, 2 of villager spawn egg)
+            seasonGiveItemSafe({_p}, 2 of dolphin spawn egg)
+            seasonGiveItemSafe({_p}, 2 of panda spawn egg)
+            seasonGiveItemSafe({_p}, vqBuildCharmItem("guardian"))
+            seasonGiveItemSafe({_p}, 1 of diamond horse armor)
+
+# ============================================================
+# 3. THEO DÕI CHU KỲ & TIẾN ĐỘ 10 CHỦ ĐỀ
+# ============================================================
+function seasonTrackAnvilCombine(p: player):
+    if {season::theme} is not 9:
+        stop
+    if gamemode of {_p} is not survival:
+        stop
+    seasonAddProgress({_p}, 15, true)
+
+function seasonIsBuilderBlock(b: block) :: boolean:
+    set {_bt} to "%type of {_b}%" in lower case
+    if {_bt} contains "infested" or "powder":
+        return false
+    if {_bt} starts with "stripped ":
+        return true
+    if {_bt} contains "brick" or "plank" or "concrete" or "stained glass" or "glazed terracotta" or "lantern" or "quartz" or "prismarine" or "purpur" or "copper bulb" or "copper grate" or "cut copper" or "smooth stone" or "chiseled" or "bookshelf" or "end rod" or "glowstone" or "scaffolding":
+        return true
+    return false
+
+every 2 seconds:
+    set {_day} to max(0, {em::day} ? 0)
+    set {_cycle} to floor({_day} / 8)
+    if {season::cycle} is not {_cycle}:
+        seasonStartNewCycle({_cycle})
+    if {season::theme} is 5:
+        loop all players:
+            set {_p} to loop-player
+            if gamemode of {_p} is not survival:
+                delete {season::last-loc::%uuid of {_p}%}
+                delete {season::last-world::%uuid of {_p}%}
+                continue
+            if vehicle of {_p} is set:
+                delete {season::last-loc::%uuid of {_p}%}
+                delete {season::last-world::%uuid of {_p}%}
+                continue
+            set {_uuid} to uuid of {_p}
+            set {season::names::%{_uuid}%} to name of {_p}
+            set {_curLoc} to location of {_p}
+            set {_curWorld} to name of world of {_p}
+            if {season::last-world::%{_uuid}%} is not {_curWorld}:
+                set {season::last-world::%{_uuid}%} to {_curWorld}
+                set {season::last-loc::%{_uuid}%} to {_curLoc}
+                continue
+            if {season::last-loc::%{_uuid}%} is set:
+                set {_d} to distance between {season::last-loc::%{_uuid}%} and {_curLoc}
+                if {_d} >= 1:
+                    if {_d} <= {@max-move-step}:
+                        add {_d} to {season::progress::%{_uuid}%}
+                        seasonCheckMilestones({_p})
+            set {season::last-loc::%{_uuid}%} to {_curLoc}
+
+on spawn with priority monitor:
+    if event is cancelled:
+        stop
+    if event-entity is a monster:
+        if "%spawn reason%" contains "spawner" or "spawn egg":
+            set persistent data tag "survival_events:spawner" of event-entity to "1"
+
+on death:
+    set {_t} to {season::theme}
+    if {_t} is not 1:
+        if {_t} is not 6:
+            stop
+    if victim is not a monster:
+        stop
+    if text data tag "survival_events:spawner" of victim is set:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    if gamemode of {_killer} is not survival:
+        stop
+    if text data tag "smp:nightboss" of victim is set:
+        if {_t} is 6:
+            seasonAddProgress({_killer}, 50, true)
+        stop
+    if {_t} is 1:
+        if {em::active} is "NEW_MOON":
+            seasonAddProgress({_killer}, 2, true)
+        else:
+            seasonAddProgress({_killer}, 1, true)
+    else:
+        if environment of world of victim is nether or the end:
+            seasonAddProgress({_killer}, 2, true)
+        else if {em::active} is "NEW_MOON":
+            seasonAddProgress({_killer}, 5, true)
+        else:
+            seasonAddProgress({_killer}, 1, true)
+
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_t} to {season::theme}
+    if {_t} is not 2:
+        if {_t} is not 3:
+            stop
+    if {em::placed::%location of event-block%} is true:
+        stop
+    if {_t} is 2:
+        if level of silk touch of player's tool > 0:
+            stop
+        if event-block is coal ore or deepslate coal ore or iron ore or deepslate iron ore or copper ore or deepslate copper ore or gold ore or deepslate gold ore or redstone ore or deepslate redstone ore or lapis ore or deepslate lapis ore or diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore or nether quartz ore or nether gold ore or ancient debris:
+            seasonAddProgress(player, 1, true)
+    else:
+        if vipIsMatureCrop(event-block) is true:
+            seasonAddProgress(player, 1, true)
+
+on fish catch with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is not 4:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_it} to item of event-entity
+    if number data tag "survival_events:fish-price" of {_it} is set:
+        seasonAddProgress(player, 3, true)
+    else:
+        seasonAddProgress(player, 1, true)
+
+on right click with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is not 5:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if event-block is set:
+        if event-block has a loot table:
+            set {_loc} to location of event-block
+            if {season::looted-loc::%{_loc}%} is not true:
+                set {season::pending-chest::%uuid of player%} to {_loc}
+                set {season::pending-chest-at::%uuid of player%} to now
+
+on inventory open with priority monitor:
+    if event is cancelled:
+        stop
+    set {_uuid} to uuid of player
+    if {season::pending-chest::%{_uuid}%} is not set:
+        stop
+    set {_loc} to {season::pending-chest::%{_uuid}%}
+    set {_at} to {season::pending-chest-at::%{_uuid}%}
+    delete {season::pending-chest::%{_uuid}%}
+    delete {season::pending-chest-at::%{_uuid}%}
+    if {season::theme} is not 5:
+        stop
+    if difference between now and {_at} > 1 second:
+        stop
+    if {season::looted-loc::%{_loc}%} is not true:
+        set {season::looted-loc::%{_loc}%} to true
+        add 1 to {season::chests::%{_uuid}%}
+        send "{@prefix} &a+1 rương tự nhiên khám phá! &7(Tổng: &e%{season::chests::%{_uuid}%}%&7)" to player
+        seasonCheckMilestones(player)
+
+on player purchase with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is 7:
+        if player's gamemode is survival:
+            seasonAddProgress(player, 5, true)
+
+on place with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is not 8:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if seasonIsBuilderBlock(event-block) is not true:
+        stop
+    set {_loc} to location of event-block
+    if {season::build-locs::%{_loc}%} is true:
+        stop
+    set {season::build-locs::%{_loc}%} to true
+    seasonAddProgress(player, 1, false)
+
+on enchant with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is not 9:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if enchanting cost >= 30:
+        seasonAddProgress(player, 25, true)
+    else:
+        seasonAddProgress(player, 10, true)
+
+on brewing complete:
+    if {season::theme} is 9:
+        loop all players in radius 8 around event-block:
+            if gamemode of loop-player is survival:
+                seasonAddProgress(loop-player, 5, true)
+
+on entity breed with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is 10:
+        if breeder is a player:
+            if gamemode of breeder is survival:
+                seasonAddProgress(breeder, 5, true)
+
+on tame with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is 10:
+        if gamemode of player is survival:
+            seasonAddProgress(player, 20, true)
+
+on player shear entity with priority monitor:
+    if event is cancelled:
+        stop
+    if {season::theme} is 10:
+        if gamemode of player is survival:
+            seasonAddProgress(player, 2, false)
+
+on join:
+    set {season::names::%uuid of player%} to name of player
+    seasonDeliverPending(player)
+
+on teleport:
+    delete {season::last-loc::%uuid of player%}
+    delete {season::last-world::%uuid of player%}
+
+on respawn:
+    delete {season::last-loc::%uuid of player%}
+    delete {season::last-world::%uuid of player%}
+
+on quit:
+    set {_u} to uuid of player
+    delete {season::last-loc::%{_u}%}
+    delete {season::last-world::%{_u}%}
+    delete {season::pending-chest::%{_u}%}
+    delete {season::pending-chest-at::%{_u}%}
+
+on load:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+    delete {season::last-loc::*}
+    delete {season::last-world::*}
+    delete {season::pending-chest::*}
+    delete {season::pending-chest-at::*}
+    set {_day} to max(0, {em::day} ? 0)
+    set {_cycle} to floor({_day} / 8)
+    if {season::cycle} is not set:
+        set {season::cycle} to {_cycle}
+        set {season::id} to {_cycle} + 1
+        set {season::theme} to mod({_cycle}, 10) + 1
+        seasonRecordHistory({season::theme})
+    else if {season::cycle} is not {_cycle}:
+        seasonStartNewCycle({_cycle})
+    if {season::id} is not set:
+        set {season::id} to ({season::cycle} ? 0) + 1
+    if {season::theme} is not set:
+        set {season::theme} to mod({season::cycle} ? 0, 10) + 1
+    if {season::subtitle} is not set:
+        set {season::subtitle} to seasonThemeSubtitle({season::theme})
+    if {season::alias} is not set:
+        set {season::alias} to seasonThemeAlias({season::theme})
+    loop all players:
+        set {season::names::%uuid of loop-player%} to name of loop-player
+        seasonDeliverPending(loop-player)
+    send "&a[Mùa Giải] Đã nạp Mùa #%{season::id}%: %seasonCurrentThemeName()% (10 chủ đề / 4 mốc / 16 VIP)." to console
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+# ============================================================
+# 4. GIAO DIỆN /MUAGIAI & QUẢN TRỊ
+# ============================================================
+function openSeasonPassGUI(p: player):
+    set {_gui} to chest inventory with 4 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+    set {_uuid} to uuid of {_p}
+    set {_t} to {season::theme} ? 1
+    set {_prog} to floor({season::progress::%{_uuid}%} ? 0)
+    set {_goal4} to seasonTarget({_t}, 4)
+    set {_infoLore::*} to "&8%{season::subtitle}%", "&7Nhiệm vụ: &f%seasonThemeGoalHint({_t})%", "&7Tiến độ của bạn: &a%{_prog}% / %{_goal4}%" and "&7Còn lại: &f%seasonRemainingText()%"
+    if {_t} is 5:
+        add "&7Rương tự nhiên đã mở: &e%{season::chests::%{_uuid}%} ? 0% / %seasonChestTarget(4)%" to {_infoLore::*}
+    if {season::last-title::%{_uuid}%} is set:
+        add "&7Danh hiệu gần nhất: %{season::last-title::%{_uuid}%}%" to {_infoLore::*}
+    set slot 4 of {_gui} to 1 of clock named "&6&lMùa #%{season::id}%: &e%seasonCurrentThemeName()%" with lore {_infoLore::*}
+
+    set {_slots::*} to 10, 12, 14 and 16
+    set {_icons::*} to copper ingot, iron ingot, gold ingot and diamond
+    loop integers from 1 to 4:
+        set {_tier} to loop-value
+        set {_slotIdx} to {_slots::%{_tier}%}
+        set {_goal} to seasonTarget({_t}, {_tier})
+        set {_bar} to seasonProgressBar({_prog}, {_goal})
+        set {_icon} to 1 of {_icons::%{_tier}%}
+        delete {_lore::*}
+        add "&7Mục tiêu: &e%{_prog}% / %{_goal}% &8(%{_bar}%&8)" to {_lore::*}
+        if {_t} is 5:
+            add "&7Rương: &e%{season::chests::%{_uuid}%} ? 0% / %seasonChestTarget({_tier})%" to {_lore::*}
+        add "&7Phần thưởng:" to {_lore::*}
+        add "&f• %seasonRewardDesc({_t}, {_tier})%" to {_lore::*}
+        add "" to {_lore::*}
+        if {season::claimed::%{_uuid}%::%{_tier}%} is true:
+            set name of {_icon} to "%seasonTierLabel({_tier})% &8[ĐÃ NHẬN]"
+            add "&a✔ Bạn đã nhận mốc này!" to {_lore::*}
+        else if seasonHasReached({_p}, {_tier}) is true:
+            set name of {_icon} to "%seasonTierLabel({_tier})% &a[NHẬN NGAY]"
+            add "&e▶ Click để nhận thưởng!" to {_lore::*}
+        else:
+            set name of {_icon} to "%seasonTierLabel({_tier})% &c[CHƯA ĐẠT]"
+            add "&7Hãy tiếp tục tích điểm mùa giải." to {_lore::*}
+        set lore of {_icon} to {_lore::*}
+        set slot {_slotIdx} of {_gui} to {_icon}
+
+    # Top 5 BXH
+    delete {_topLore::*}
+    add "&7Trao thưởng cuối Pha 7 mỗi chu kỳ 8 ngày:" to {_topLore::*}
+    add "&6• Top 1: &f%seasonTopRewardSummary(1)%" to {_topLore::*}
+    add "&b• Top 2: &f%seasonTopRewardSummary(2)%" to {_topLore::*}
+    add "&e• Top 3: &f%seasonTopRewardSummary(3)%" to {_topLore::*}
+    add "" to {_topLore::*}
+    set {_topUUIDs::*} to seasonGetTopUUIDs(5)
+    if size of {_topUUIDs::*} <= 0:
+        add "&8• Chưa có ai ghi điểm mùa này" to {_topLore::*}
+    else:
+        set {_rk} to 0
+        loop {_topUUIDs::*}:
+            add 1 to {_rk}
+            set {_tu} to loop-value
+            set {_tn} to {season::names::%{_tu}%} ? "Ẩn danh"
+            set {_ts} to floor({season::progress::%{_tu}%} ? 0)
+            add "&e#%{_rk}% &f%{_tn}% &7— &a%{_ts}%đ" to {_topLore::*}
+    set slot 22 of {_gui} to 1 of golden apple named "&6&l🏆 BXH ĐUA TOP MÙA #%{season::id}%" with lore {_topLore::*}
+
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 31 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 27:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+            stop
+        if {_s} is 31:
+            openSeasonPassGUI(player)
+            stop
+        if {_s} is 35:
+            close inventory of player
+            stop
+        set {_tier} to 0
+        if {_s} is 10:
+            set {_tier} to 1
+        else if {_s} is 12:
+            set {_tier} to 2
+        else if {_s} is 14:
+            set {_tier} to 3
+        else if {_s} is 16:
+            set {_tier} to 4
+        if {_tier} > 0:
+            set {_uuid} to uuid of player
+            if {season::claimed::%{_uuid}%::%{_tier}%} is true:
+                send "{@prefix} &eBạn đã nhận mốc này rồi!" to player
+                stop
+            if seasonHasReached(player, {_tier}) is false:
+                send "{@prefix} &cBạn chưa đạt mục tiêu của %seasonTierLabel({_tier})%&c!" to player
+                stop
+            set {season::claimed::%{_uuid}%::%{_tier}%} to true
+            seasonGiveTierReward(player, {season::theme} ? 1, {_tier})
+            send "{@prefix} &aChúc mừng bạn nhận thưởng %seasonTierLabel({_tier})%&a: &f%seasonRewardDesc({season::theme} ? 1, {_tier})%" to player
+            play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.2 to player
+            openSeasonPassGUI(player)
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+command /muagiai [<text>] [<text>] [<text>]:
+    aliases: /season, /seasonpass, /nhiemvumua
+    trigger:
+        if arg-1 is not set:
+            if sender is a player:
+                openSeasonPassGUI(player)
+            else:
+                send "{@prefix} Mùa #%{season::id}%: %seasonCurrentThemeName()% (còn %seasonRemainingText()%)"
+            stop
+        if arg-1 is "nhan" or "claim":
+            if sender is a player:
+                seasonDeliverPending(player)
+            stop
+        if arg-1 is "top":
+            send "&6&l🏆 BXH MÙA GIẢI #%{season::id}% &7(%seasonCurrentThemeName()%)"
+            set {_topUUIDs::*} to seasonGetTopUUIDs(5)
+            set {_rk} to 0
+            loop {_topUUIDs::*}:
+                add 1 to {_rk}
+                send "  &e#%{_rk}% &f%{season::names::%loop-value%} ? "Ẩn danh"% &7— &a%floor({season::progress::%loop-value%} ? 0)%đ"
+            stop
+        if sender does not have permission "muagiai.admin":
+            if sender does not have permission "eventmanager.admin":
+                send "{@prefix} &cBạn không có quyền quản trị Mùa Giải!"
+                stop
+        if arg-1 is "info" or "status":
+            set {_t} to {season::theme} ? 1
+            send "&6--- Mùa Giải #%{season::id}% ---"
+            send "&eChủ đề: &f%{_t}% - %seasonThemeName({_t})% &7(%seasonCurrentThemeName()%)"
+            send "&eNhiệm vụ: &f%seasonThemeGoalHint({_t})%"
+            send "&eCòn lại: &f%seasonRemainingText()%"
+            stop
+        if arg-1 is "set":
+            set {_num} to arg-2 parsed as number
+            if {_num} is not set:
+                send "&e/muagiai set <1..10>"
+                stop
+            if {_num} < 1:
+                send "&cChỉ nhận 1..10."
+                stop
+            if {_num} > 10:
+                send "&cChỉ nhận 1..10."
+                stop
+            seasonClearCycleProgress()
+            set {season::theme} to floor({_num})
+            set {season::subtitle} to seasonThemeSubtitle({season::theme})
+            set {season::alias} to seasonThemeAlias({season::theme})
+            send "{@prefix} &aĐã đổi chủ đề Mùa #%{season::id}% sang &e%{season::alias}% &7(%seasonThemeName({season::theme})%)&a."
+            stop
+        if arg-1 is "reset":
+            seasonClearCycleProgress()
+            send "{@prefix} &aĐã đặt lại tiến độ Mùa Giải hiện tại."
+            stop
+        if arg-1 is "add":
+            set {_target} to arg-2 parsed as player
+            set {_amt} to arg-3 parsed as number
+            if {_target} is not set:
+                send "&e/muagiai add <player> <số>"
+                stop
+            if {_amt} is not set:
+                send "&e/muagiai add <player> <số>"
+                stop
+            seasonAddProgress({_target}, {_amt}, true)
+            send "{@prefix} &aĐã cộng &e+%{_amt}%đ &acho &f%{_target}%&a."
+            stop
+        send "{@prefix} &e/muagiai | top | nhan | info | set <1..10> | reset | add <player> <số>"

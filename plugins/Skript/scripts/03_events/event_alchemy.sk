@@ -1,0 +1,16 @@
+# ============================================================
+# SỰ KIỆN ALCHEMY (03_events/event_alchemy.sk)
+# Pha thuốc & phù phép trong sự kiện ALCHEMY nhận tiền thưởng
+# ============================================================
+
+on brewing complete:
+    if {em::active} is "ALCHEMY":
+        loop all players in radius 8 around event-block:
+            emGiveMoney(loop-player, random integer between 120 and 260, "alchemy_brew")
+            send action bar "&d[Alchemy] &aThưởng pha chế!" to loop-player
+
+on enchant:
+    if {em::active} is "ALCHEMY":
+        set {_pay} to random integer between 250 and 600
+        emGiveMoney(player, {_pay}, "alchemy_enchant")
+        send action bar "&d[Alchemy] &aThưởng phù phép +%emFormatMoney({_pay})%$" to player

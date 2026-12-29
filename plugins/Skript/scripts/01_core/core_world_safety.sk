@@ -1,0 +1,140 @@
+# ============================================================
+# FORCE LOAD & SAFE GROUND PLACEMENT (01_core/core_world_safety.sk)
+# Quản lý force-load chunk và tìm vị trí mặt đất an toàn
+# ============================================================
+
+function emForceLoadClear(key: text):
+    if {em::forceload::%{_key}%::dim} is set:
+        set {_dim} to {em::forceload::%{_key}%::dim}
+        set {_cx} to {em::forceload::%{_key}%::x}
+        set {_cz} to {em::forceload::%{_key}%::z}
+        execute console command "minecraft:execute in %{_dim}% run forceload remove %{_cx}% %{_cz}%"
+    delete {em::forceload::%{_key}%::*}
+    delete {em::forceload::%{_key}%}
+
+function emForceLoadUpdate(key: text, loc: location):
+    if {_loc} is not set:
+        stop
+    set {_w} to world of {_loc}
+    if {_w} is not set:
+        stop
+    set {_dim} to emWorldDimension({_w})
+    set {_cx} to floor((x-coordinate of {_loc}) / 16) * 16
+    set {_cz} to floor((z-coordinate of {_loc}) / 16) * 16
+    if {em::forceload::%{_key}%::dim} is {_dim}:
+        if {em::forceload::%{_key}%::x} is {_cx}:
+            if {em::forceload::%{_key}%::z} is {_cz}:
+                stop
+    emForceLoadClear({_key})
+    set {em::forceload::%{_key}%} to true
+    set {em::forceload::%{_key}%::dim} to {_dim}
+    set {em::forceload::%{_key}%::x} to {_cx}
+    set {em::forceload::%{_key}%::z} to {_cz}
+    execute console command "minecraft:execute in %{_dim}% run forceload add %{_cx}% %{_cz}%"
+
+function emIsUnsafeGroundBlock(b: block) :: boolean:
+    if {_b} is not set:
+        return true
+    if {_b} is water or lava or bubble column or ice or packed ice or blue ice or frosted ice or magma block or cactus or powder snow or kelp or seagrass or lily pad or campfire or soul campfire or sweet berry bush or wither rose or fire or soul fire:
+        return true
+    set {_bt} to "%type of {_b}%" in lower case
+    if {_bt} contains "leaves" or "water" or "lava":
+        return true
+    return false
+
+function emIsSafeStandBlock(b: block) :: boolean:
+    if {_b} is air:
+        return true
+    if {_b} is water or lava or bubble column or ice or magma block or cactus or powder snow or campfire or soul campfire or sweet berry bush or wither rose or fire or soul fire or cobweb:
+        return false
+    if {_b} is passable:
+        return true
+    return false
+
+function emDryGroundAt(w: world, x: number, z: number, requireLoaded: boolean) :: location:
+    set {_probe} to location at ({_x}, 100, {_z}) in {_w}
+    if {_requireLoaded} is true:
+        if chunk at {_probe} is not loaded:
+            stop
+    set {_ground} to highest solid block at {_probe}
+    if {_ground} is not set:
+        stop
+    if emIsUnsafeGroundBlock({_ground}) is true:
+        stop
+    set {_spawnLoc} to location(floor(x-coordinate of {_ground}) + 0.5, floor(y-coordinate of {_ground}) + 1, floor(z-coordinate of {_ground}) + 0.5, {_w}, 0, 0)
+    if emIsSafeStandBlock(block at {_spawnLoc}) is not true:
+        stop
+    if emIsSafeStandBlock(block 1 above {_spawnLoc}) is not true:
+        stop
+    return {_spawnLoc}
+
+function emFindRandomGroundAt(baseLoc: location, maxRadius: number) :: location:
+    set {_w} to world of {_baseLoc}
+    if {_w} is not set:
+        set {_w} to emWorld()
+    set {_bx} to floor(x-coordinate of {_baseLoc})
+    set {_bz} to floor(z-coordinate of {_baseLoc})
+    set {_rad} to max(16, floor({_maxRadius}))
+    set {_maxDistSq} to {_rad} * {_rad}
+    # 1) Ngẫu nhiên trong chunk đã nạp quanh vị trí gốc
+    loop 48 times:
+        set {_dx} to random integer between (0 - {_rad}) and {_rad}
+        set {_dz} to random integer between (0 - {_rad}) and {_rad}
+        set {_distSq} to ({_dx} * {_dx}) + ({_dz} * {_dz})
+        if {_distSq} > {_maxDistSq}:
+            continue
+        if {_distSq} < 64:
+            continue
+        set {_cand} to emDryGroundAt({_w}, {_bx} + {_dx}, {_bz} + {_dz}, true)
+        if {_cand} is set:
+            return {_cand}
+    # 2) Xoắn ốc gần nhất trong chunk đã nạp
+    set {_cand} to emDryGroundAt({_w}, {_bx}, {_bz}, true)
+    if {_cand} is set:
+        return {_cand}
+    set {_r} to 4
+    while {_r} <= 96:
+        set {_off} to 0 - {_r}
+        while {_off} <= {_r}:
+            set {_cand} to emDryGroundAt({_w}, {_bx} + {_off}, {_bz} - {_r}, true)
+            if {_cand} is set:
+                return {_cand}
+            set {_cand} to emDryGroundAt({_w}, {_bx} + {_off}, {_bz} + {_r}, true)
+            if {_cand} is set:
+                return {_cand}
+            if {_off} > (0 - {_r}):
+                if {_off} < {_r}:
+                    set {_cand} to emDryGroundAt({_w}, {_bx} - {_r}, {_bz} + {_off}, true)
+                    if {_cand} is set:
+                        return {_cand}
+                    set {_cand} to emDryGroundAt({_w}, {_bx} + {_r}, {_bz} + {_off}, true)
+                    if {_cand} is set:
+                        return {_cand}
+            add 4 to {_off}
+        add 4 to {_r}
+    # 3) Fallback: spawn của world đó
+    set {_ws} to spawn location of {_w}
+    set {_cand} to emDryGroundAt({_w}, floor(x-coordinate of {_ws}), floor(z-coordinate of {_ws}), false)
+    if {_cand} is set:
+        return {_cand}
+    return {_baseLoc}
+
+function emFindRandomGroundLoc(target: player, maxRadius: number) :: location:
+    return emFindRandomGroundAt(location of {_target}, {_maxRadius})
+
+on load:
+    set {em::world-name} to emWorldName()
+    loop {em::forceload::*}:
+        set {_flKey} to loop-index
+        if {em::forceload::%{_flKey}%::dim} is set:
+            execute console command "minecraft:execute in %{em::forceload::%{_flKey}%::dim}% run forceload remove %{em::forceload::%{_flKey}%::x}% %{em::forceload::%{_flKey}%::z}%"
+        delete {em::forceload::%{_flKey}%::*}
+    delete {em::forceload::*}
+
+on unload:
+    loop {em::forceload::*}:
+        set {_flKey} to loop-index
+        if {em::forceload::%{_flKey}%::dim} is set:
+            execute console command "minecraft:execute in %{em::forceload::%{_flKey}%::dim}% run forceload remove %{em::forceload::%{_flKey}%::x}% %{em::forceload::%{_flKey}%::z}%"
+        delete {em::forceload::%{_flKey}%::*}
+    delete {em::forceload::*}

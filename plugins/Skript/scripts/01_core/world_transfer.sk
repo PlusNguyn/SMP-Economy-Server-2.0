@@ -1,0 +1,278 @@
+# ============================================================
+# DỊCH CHUYỂN TỪ SPAWN QUA WORLD SINH TỒN (01_core/world_transfer.sk)
+# - /world (/choi, /play, /sinhton, /smp): vào thế giới sinh tồn
+#   • Nếu có vị trí cũ trong world / world_nether / world_the_end (lưu SQLite) sẽ quay lại đó
+#   • Nếu chưa có hoặc gõ /world spawn sẽ về điểm spawn an toàn của world
+#   • Tự chuyển Adventure -> Survival khi rời spawn_world
+# - Tự lưu vị trí sinh tồn cuối khi rời world về spawn_world
+# - Chống rơi xuống void trong spawn_world (y < -64 -> kéo về spawn)
+# - Hỗ trợ biển hiệu [WORLD] / [SINHTON] / [CHOI] tại spawn_world
+# - Hỗ trợ cổng đi bộ (/spawnportal set1 | set2 | clear | status | tp)
+# ============================================================
+
+options:
+    spawn-world: spawn_world
+    main-world: world
+    prefix: &6[Dịch Chuyển]&r
+    portal-cooldown-sec: 3
+
+function stIsSurvivalWorld(wName: text) :: boolean:
+    if {_wName} is "{@main-world}":
+        return true
+    if {_wName} is "world_nether" or "world_the_end":
+        return true
+    return false
+
+function stSaveLastSurvivalLoc(p: player, loc: location):
+    if {_loc} is not set:
+        stop
+    set {_w} to world of {_loc}
+    if {_w} is not set:
+        stop
+    set {_wName} to name of {_w}
+    if stIsSurvivalWorld({_wName}) is not true:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_x} to round((x-coordinate of {_loc}) * 100) / 100
+    set {_y} to round((y-coordinate of {_loc}) * 100) / 100
+    set {_z} to round((z-coordinate of {_loc}) * 100) / 100
+    set {_yaw} to round((yaw of {_loc}) * 100) / 100
+    set {_pitch} to round((pitch of {_loc}) * 100) / 100
+    dbSet("spawn_last_loc", {_uuid}, "%{_wName}%|%{_x}%|%{_y}%|%{_z}%|%{_yaw}%|%{_pitch}%")
+
+function stLoadLastSurvivalLoc(p: player) :: location:
+    set {_uuid} to uuid of {_p}
+    set {_raw} to dbGet("spawn_last_loc", {_uuid}, "")
+    if {_raw} is "":
+        stop
+    set {_parts::*} to {_raw} split at "|"
+    if size of {_parts::*} < 4:
+        stop
+    set {_w} to world({_parts::1})
+    if {_w} is not set:
+        stop
+    set {_x} to {_parts::2} parsed as number
+    set {_y} to {_parts::3} parsed as number
+    set {_z} to {_parts::4} parsed as number
+    if {_x} is not set:
+        stop
+    if {_y} is not set:
+        stop
+    if {_z} is not set:
+        stop
+    set {_yaw} to 0
+    set {_pitch} to 0
+    if size of {_parts::*} >= 6:
+        set {_yaw} to ({_parts::5} parsed as number) ? 0
+        set {_pitch} to ({_parts::6} parsed as number) ? 0
+    return location({_x}, {_y}, {_z}, {_w}, {_yaw}, {_pitch})
+
+function stMainSpawnLoc() :: location:
+    set {_w} to world("{@main-world}")
+    if {_w} is not set:
+        set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    set {_ws} to spawn location of {_w}
+    set {_safe} to emDryGroundAt({_w}, floor(x-coordinate of {_ws}), floor(z-coordinate of {_ws}), false)
+    if {_safe} is set:
+        return {_safe}
+    return {_ws}
+
+function stTeleportToWorld(p: player, forceSpawn: boolean = false):
+    if {_p} is not online:
+        stop
+    set {_dest} to stMainSpawnLoc()
+    set {_usedLast} to false
+    if {_forceSpawn} is false:
+        set {_last} to stLoadLastSurvivalLoc({_p})
+        if {_last} is set:
+            set {_dest} to {_last}
+            set {_usedLast} to true
+    if {_dest} is not set:
+        send "{@prefix} &cKhông tìm thấy thế giới sinh tồn &f{@main-world}&c!" to {_p}
+        stop
+    teleport {_p} to {_dest}
+    if gamemode of {_p} is adventure:
+        set gamemode of {_p} to survival
+    play sound "entity.enderman.teleport" with volume 0.9 and pitch 1.1 to {_p}
+    if {_usedLast} is true:
+        send "{@prefix} &aĐã quay lại vị trí sinh tồn trước đó của bạn!" to {_p}
+    else:
+        send "{@prefix} &aĐã dịch chuyển đến thế giới sinh tồn &f{@main-world}&a!" to {_p}
+
+function stTeleportToSpawnWorld(p: player):
+    set {_sw} to world("{@spawn-world}")
+    if {_sw} is not set:
+        stop
+    teleport {_p} to spawn location of {_sw}
+    play sound "entity.enderman.teleport" with volume 0.6 and pitch 0.9 to {_p}
+
+function stLoadPortal():
+    delete {-st::portal::*}
+    set {_raw} to dbGet("spawn_portal", "bounds", "")
+    if {_raw} is "":
+        stop
+    set {_parts::*} to {_raw} split at "|"
+    if size of {_parts::*} < 7:
+        stop
+    set {-st::portal::world} to {_parts::1}
+    set {-st::portal::minx} to {_parts::2} parsed as number
+    set {-st::portal::maxx} to {_parts::3} parsed as number
+    set {-st::portal::miny} to {_parts::4} parsed as number
+    set {-st::portal::maxy} to {_parts::5} parsed as number
+    set {-st::portal::minz} to {_parts::6} parsed as number
+    set {-st::portal::maxz} to {_parts::7} parsed as number
+
+function stSavePortal(wName: text, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number):
+    set {_minx} to min({_x1}, {_x2})
+    set {_maxx} to max({_x1}, {_x2})
+    set {_miny} to min({_y1}, {_y2})
+    set {_maxy} to max({_y1}, {_y2})
+    set {_minz} to min({_z1}, {_z2})
+    set {_maxz} to max({_z1}, {_z2})
+    dbSet("spawn_portal", "bounds", "%{_wName}%|%{_minx}%|%{_maxx}%|%{_miny}%|%{_maxy}%|%{_minz}%|%{_maxz}%")
+    stLoadPortal()
+
+function stIsInsidePortal(loc: location) :: boolean:
+    if {-st::portal::world} is not set:
+        return false
+    set {_w} to world of {_loc}
+    if {_w} is not set:
+        return false
+    if name of {_w} is not {-st::portal::world}:
+        return false
+    set {_x} to x-coordinate of {_loc}
+    set {_y} to y-coordinate of {_loc}
+    set {_z} to z-coordinate of {_loc}
+    if {_x} >= {-st::portal::minx}:
+        if {_x} <= ({-st::portal::maxx} + 1):
+            if {_y} >= {-st::portal::miny}:
+                if {_y} <= ({-st::portal::maxy} + 1):
+                    if {_z} >= {-st::portal::minz}:
+                        if {_z} <= ({-st::portal::maxz} + 1):
+                            return true
+    return false
+
+on load:
+    stLoadPortal()
+
+on player teleport:
+    set {_fromLoc} to past event-location
+    set {_toLoc} to event-location
+    if {_fromLoc} is not set:
+        stop
+    if {_toLoc} is not set:
+        stop
+    set {_fromWorld} to name of world of {_fromLoc}
+    set {_toWorld} to name of world of {_toLoc}
+    if stIsSurvivalWorld({_fromWorld}) is true:
+        if {_toWorld} is "{@spawn-world}":
+            stSaveLastSurvivalLoc(player, {_fromLoc})
+
+on player world change:
+    set {_wName} to name of world of player
+    if {_wName} is "{@spawn-world}":
+        send action bar "&eGõ &a/world &ehoặc &a/choi &eđể vào thế giới sinh tồn!" to player
+        send "{@prefix} &7Bạn đang ở sảnh chờ. Gõ &a/world &7(hoặc &a/choi&7) để qua thế giới sinh tồn!" to player
+
+every 10 ticks:
+    set {_sw} to world("{@spawn-world}")
+    if {_sw} is not set:
+        stop
+    loop all players in {_sw}:
+        # Chống rơi xuống void ở spawn_world
+        if y-coordinate of loop-player < -64:
+            stTeleportToSpawnWorld(loop-player)
+            continue
+        # Kiểm tra bước vào cổng spawn -> world (nếu admin đã thiết lập)
+        if {-st::portal::world} is "{@spawn-world}":
+            if stIsInsidePortal(location of loop-player) is true:
+                set {_uuid} to uuid of loop-player
+                set {_now} to unix timestamp of now
+                if {_now} >= ({-st::portal-cd::%{_uuid}%} ? 0):
+                    set {-st::portal-cd::%{_uuid}%} to {_now} + {@portal-cooldown-sec}
+                    stTeleportToWorld(loop-player, false)
+
+on sign change:
+    if name of world of event-block is not "{@spawn-world}":
+        stop
+    if player does not have permission "eventmanager.admin":
+        stop
+    set {_l1} to (uncolored "%line 1%") in upper case
+    if {_l1} is "[WORLD]" or "[SINHTON]" or "[CHOI]":
+        set line 1 of event-block to "&8[&a&lSINH TỒN&8]"
+        set line 2 of event-block to "&eNhấp chuột phải"
+        set line 3 of event-block to "&fđể vào &b{@main-world}"
+        set line 4 of event-block to "&7(/world)"
+        send "{@prefix} &aĐã tạo biển dịch chuyển sang &f{@main-world}&a!" to player
+
+on right click:
+    if event-block is not set:
+        stop
+    if name of world of event-block is not "{@spawn-world}":
+        stop
+    set {_bt} to "%type of event-block%" in lower case
+    if {_bt} does not contain "sign":
+        stop
+    set {_l1} to (uncolored "%line 1 of event-block%") in upper case
+    if {_l1} contains "SINH TỒN":
+        cancel event
+        set {_uuid} to uuid of player
+        set {_now} to unix timestamp of now
+        if {_now} >= ({-st::portal-cd::%{_uuid}%} ? 0):
+            set {-st::portal-cd::%{_uuid}%} to {_now} + {@portal-cooldown-sec}
+            stTeleportToWorld(player, false)
+
+command /world [<text>]:
+    aliases: /choi, /play, /sinhton, /smp
+    trigger:
+        if sender is not a player:
+            send "{@prefix} &cLệnh này chỉ dành cho người chơi."
+            stop
+        if arg-1 is "spawn":
+            stTeleportToWorld(player, true)
+            stop
+        stTeleportToWorld(player, false)
+
+command /spawnportal [<text>]:
+    permission: eventmanager.admin
+    trigger:
+        if sender is not a player:
+            send "{@prefix} &cLệnh này chỉ dành cho người chơi."
+            stop
+        set {_act} to (arg-1 ? "status") in lower case
+        set {_uuid} to uuid of player
+        if {_act} is "set1":
+            if name of world of player is not "{@spawn-world}":
+                send "{@prefix} &cHãy đứng trong world &f{@spawn-world}&c!"
+                stop
+            set {-st::sel1::%{_uuid}%} to location of player
+            send "{@prefix} &aĐã lưu điểm góc 1 tại &f%floor(x-coordinate of player)%, %floor(y-coordinate of player)%, %floor(z-coordinate of player)%&a."
+            stop
+        if {_act} is "set2":
+            if name of world of player is not "{@spawn-world}":
+                send "{@prefix} &cHãy đứng trong world &f{@spawn-world}&c!"
+                stop
+            if {-st::sel1::%{_uuid}%} is not set:
+                send "{@prefix} &cHãy chạy &e/spawnportal set1 &ctrước!"
+                stop
+            set {_p1} to {-st::sel1::%{_uuid}%}
+            set {_p2} to location of player
+            stSavePortal("{@spawn-world}", floor(x-coordinate of {_p1}), floor(y-coordinate of {_p1}), floor(z-coordinate of {_p1}), floor(x-coordinate of {_p2}), floor(y-coordinate of {_p2}), floor(z-coordinate of {_p2}))
+            delete {-st::sel1::%{_uuid}%}
+            send "{@prefix} &aĐã lưu cổng dịch chuyển &f{@spawn-world} → {@main-world}&a!"
+            stop
+        if {_act} is "clear":
+            dbDel("spawn_portal", "bounds")
+            delete {-st::portal::*}
+            send "{@prefix} &eĐã xóa cổng dịch chuyển."
+            stop
+        if {_act} is "tp":
+            stTeleportToWorld(player, true)
+            stop
+        if {-st::portal::world} is set:
+            send "{@prefix} &aCổng hiện tại: &f%{-st::portal::world}% &8[&e%{-st::portal::minx}%,%{-st::portal::miny}%,%{-st::portal::minz}% &7→ &e%{-st::portal::maxx}%,%{-st::portal::maxy}%,%{-st::portal::maxz}%&8]"
+        else:
+            send "{@prefix} &7Chưa đặt cổng đi bộ. Dùng &e/spawnportal set1 &7và &e/spawnportal set2 &7(hoặc đặt biển &f[WORLD]&7)."
+        send "{@prefix} &7Lệnh phụ: &e/spawnportal set1 | set2 | clear | tp"

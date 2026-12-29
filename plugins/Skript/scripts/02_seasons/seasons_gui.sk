@@ -1,0 +1,141 @@
+# ============================================================
+# 4 MÙA — GUI & LỆNH QUẢN TRỊ (02_seasons/seasons_gui.sk)
+# Lệnh: /4mua (/mua) [admin status|set|auto|reload]
+# ============================================================
+
+options:
+    prefix: &a[4 Mùa]&r
+    gui-title: &2&l✦ CHU KỲ 4 MÙA (XUÂN - HẠ - THU - ĐÔNG) ✦
+    autumn-ore-bonus-chance: 25
+    winter-cold-dmg-interval-seconds: 30
+    winter-cold-dmg-hearts: 1
+
+function openFourSeasonGUI(p: player):
+    set {_id} to fourSeasonId()
+    set {_name} to fourSeasonNameById({_id})
+    set {_color} to fourSeasonColorById({_id})
+    set {_sub} to fourSeasonSubtitle({_id})
+    set {_daysLeft} to fourSeasonDaysLeft()
+    set {_mode} to "&aTự động (chu kỳ 8 ngày)"
+    if fourSeasonIsManual() is true:
+        set {_mode} to "&eThủ công (Admin)"
+
+    set {_gui} to chest inventory with 3 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to {_pane}
+
+    set {_curIcon} to cherry sapling
+    if {_id} is 1:
+        set {_curIcon} to sunflower
+    else if {_id} is 2:
+        set {_curIcon} to pumpkin
+    else if {_id} is 3:
+        set {_curIcon} to snowball
+
+    set {_main} to 1 of {_curIcon} named "%{_color}%&lMÙA HIỆN TẠI: MÙA %{_name}% &7(%{_sub}%)"
+    set {_climateTxt} to fourSeasonClimateLabel(fourSeasonClimate({_p}))
+    set lore of {_main} to "&7Chế độ: %{_mode}%", "&7Còn lại: &f%{_daysLeft}% ngày Minecraft &7đến mùa kế tiếp", "&7Vùng khí hậu: %{_climateTxt}%", "" and "&8Đồng bộ với {em::day} & SQLite"
+    set slot 4 of {_gui} to {_main}
+
+    set slot 10 of {_gui} to 1 of cherry sapling named "&d&lMùa Xuân &7(Sinh trưởng)" with lore "&a✔ &7Cây/mía/tre lớn nhanh • 35%% giống +XP", "&a✔ &7Nắng đôi lúc Hồi Phục I • tự tan băng" and "&c⚠ &7Mưa phùn nhiều &8(hoa anh đào rơi)"
+    set slot 12 of {_gui} to 1 of sunflower named "&e&lMùa Hạ &7(Nắng nóng)" with lore "&a✔ &7+12%% tỉ lệ cá quý", "&c⚠ &7Phơi nắng tụt đói nhẹ • giáp nặng Mệt Mỏi I" and "&c⚠ &7+20%% sát thương lửa &8(mưa dông)"
+    set slot 14 of {_gui} to 1 of pumpkin named "&6&lMùa Thu &7(Thu hoạch)" with lore "&a✔ &7+{@autumn-ore-bonus-chance}%% rơi quặng • 18%% thêm quà cây/gỗ", "&a✔ &7Giảm 20%% sát thương rơi" and "&c⚠ &7Gió giật đẩy nhẹ trên cao/mưa"
+    set {_dmgHp} to {@winter-cold-dmg-hearts} * 2
+    set slot 16 of {_gui} to 1 of snowball named "&b&lMùa Đông &7(Giá rét)" with lore "&a✔ &7Quái đêm +100–250$ & 2–5 XP", "&a✔ &7Giáp da/lửa/Cánh Bắc Cực miễn lạnh", "&c⚠ &7Lạnh: Chậm I, tụt đói, -%{_dmgHp}% HP/{@winter-cold-dmg-interval-seconds}s" and "&8Không đóng băng mặt nước"
+
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 22 of {_gui} to 1 of clock named "&a&lLàm Mới"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 22:
+            openFourSeasonGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+command /4mua [<text>] [<text>] [<text>]:
+    aliases: /mua
+    trigger:
+        if arg-1 is "admin":
+            if sender does not have permission "eventmanager.admin":
+                send "{@prefix} &cBạn không có quyền quản trị 4 mùa!"
+                stop
+            set {_act} to arg-2 ? "status"
+            if {_act} is "set":
+                set {_t} to -1
+                if arg-3 is "xuan" or "spring" or "0":
+                    set {_t} to 0
+                else if arg-3 is "ha" or "summer" or "1":
+                    set {_t} to 1
+                else if arg-3 is "thu" or "fall" or "autumn" or "2":
+                    set {_t} to 2
+                else if arg-3 is "dong" or "winter" or "3":
+                    set {_t} to 3
+                if {_t} < 0:
+                    send "{@prefix} &e/4mua admin set <xuan|ha|thu|dong>"
+                    stop
+                set {four::override} to {_t}
+                dbSetNum("four", "override", {_t})
+                set {four::last-id} to {_t}
+                delete {four::announced-key}
+                dbDel("four", "announced_key")
+                fourSeasonThawResetState()
+                delete {four::cold-sec::*}
+                delete {four::cold-dmg-sec::*}
+                if sender is a player:
+                    set {_nsKey} to fourSeasonNsKey({_t})
+                    execute sender command "newseasons:ns set %{_nsKey}%"
+                fourSeasonAnnounceChange({_t}, true)
+                send "{@prefix} &aĐã ép sang mùa %fourSeasonNameById({_t})%."
+                stop
+            if {_act} is "auto" or "reset":
+                delete {four::override}
+                dbDel("four", "override")
+                fourSeasonSyncFromNewSeasons()
+                set {_autoId} to fourSeasonId()
+                set {four::last-id} to {_autoId}
+                fourSeasonThawResetState()
+                delete {four::cold-sec::*}
+                delete {four::cold-dmg-sec::*}
+                fourSeasonAnnounceChange({_autoId}, false)
+                send "{@prefix} &aĐã chuyển về chế độ tự động theo chu kỳ 8 ngày."
+                stop
+            if {_act} is "reload":
+                fourSeasonSyncFromNewSeasons()
+                set {four::last-id} to fourSeasonId()
+                delete {four::heat-tick::*}
+                delete {four::cold-tick::*}
+                delete {four::cold-sec::*}
+                delete {four::cold-dmg-sec::*}
+                delete {four::wind-cd::*}
+                fourSeasonThawResetState()
+                send "{@prefix} &aĐã làm mới trạng thái 4 Mùa (%fourSeasonName()%)."
+                stop
+            send "{@prefix} &eMùa: %fourSeasonColor()%%fourSeasonName()% &7(ID=%fourSeasonId()%, còn %fourSeasonDaysLeft()% ngày, override=%{four::override}%, rareMult=%fourSeasonRareMultiplier()%)"
+            stop
+        if sender is a player:
+            openFourSeasonGUI(player)
+        else:
+            send "{@prefix} Mùa hiện tại: %fourSeasonName()% (còn %fourSeasonDaysLeft()% ngày)"

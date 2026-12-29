@@ -1,0 +1,35 @@
+# ============================================================
+# SỰ KIỆN HOẠT ĐỘNG — DÙNG CHUNG (03_events/event_activity_common.sk)
+# Khởi động/kết thúc sự kiện 2 ngày & chống farm block đặt tay
+# ============================================================
+
+function startActivityEvent(code: text, durDays: number):
+    set {_baseName} to emEventDisplayName({_code})
+    set {_name} to emActiveEventName()
+    broadcast "&6══════════════════════════════════════════════════"
+    broadcast "&e&l★ %{_name}% &7(%{_baseName}% • %{_durDays}% NGÀY) &e&l★"
+    if {_code} is "HARVEST":
+        broadcast "&aThu hoạch nông sản chín nhận &eTIỀN MẶT TRỰC TIẾP &avà bonus nông sản!"
+    else if {_code} is "MINING":
+        broadcast "&7Đào quặng tự nhiên nhận &eTIỀN MẶT TRỰC TIẾP &7(cộng dồn mùa Thu tăng tỷ lệ rơi quặng)!"
+    else if {_code} is "FISHING":
+        broadcast "&bCâu cá nhận &eTIỀN MẶT TRỰC TIẾP &bkhi bắt trúng cá quý & tăng tỷ lệ cá hiếm!"
+    else if {_code} is "COMBAT":
+        broadcast "&cHạ quái vật tự nhiên nhận &eTHÊM TIỀN MẶT &cvà XP bonus!"
+    else if {_code} is "TRADING":
+        broadcast "&2Giao dịch với Dân Làng nhận &eHOÀN TIỀN THƯỞNG &2và điểm LV!"
+    else if {_code} is "ALCHEMY":
+        broadcast "&dPha thuốc / phù phép nhận &eTIỀN THƯỞNG &dvà điểm LV!"
+    broadcast "&6══════════════════════════════════════════════════"
+    send title "&6&l%{_name}%" with subtitle "&f%{_baseName}% • %{_durDays}% ngày • Nhận tiền trực tiếp!" to all players for 4 seconds
+    play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.1 to all players
+
+function endActivityEvent(code: text):
+    play sound "block.beacon.deactivate" with volume 0.7 and pitch 1.0 to all players
+
+# Ghi nhận block người chơi đặt để chống farm quặng / nông sản đặt tay
+on place with priority monitor:
+    if event is not cancelled:
+        set {_bt} to type of event-block
+        if {_bt} is coal ore or deepslate coal ore or copper ore or deepslate copper ore or iron ore or deepslate iron ore or gold ore or deepslate gold ore or nether gold ore or lapis ore or deepslate lapis ore or redstone ore or deepslate redstone ore or diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore or nether quartz ore or ancient debris or melon or pumpkin:
+            set {em::placed::%location of event-block%} to true

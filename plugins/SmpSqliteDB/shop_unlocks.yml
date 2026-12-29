@@ -440,6 +440,12 @@ sets:
     - netherite_scrap
     - netherite_ingot
     - netherite_block
+  spawners:
+    name: Lồng Sinh Quái (SmartSpawner)
+    level: 100
+    require-discovered: false
+    materials:
+    - spawner
   legendary_items:
     name: Vật Phẩm Huyền Thoại
     level: 120

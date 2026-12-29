@@ -1,0 +1,124 @@
+# ============================================================
+# TIN NHẮN NHỎ (MẸO) TỰ ĐỘNG MỖI 5 PHÚT (01_core/core_tips.sk)
+# - Gửi lần lượt các tin nhắn ngắn (1 dòng, bấm được) mỗi 300 giây
+#   và chỉ gửi khi có người chơi online
+# - Dùng send formatted + <hover:show_text:'...'><click:run_command:'/...'>
+# - Admin: /tinnhan next | /tinnhan show <1..26>
+#   (quyền tinnhan.admin hoặc eventmanager.admin)
+#
+# Tương thích: Paper 26.3, Skript 2.16.2+
+# ============================================================
+
+options:
+    total-tips: 26
+    interval-seconds: 300
+    sound: entity.experience_orb.pickup
+    sound-volume: 0.25
+    sound-pitch: 1.4
+    prefix: &8[&e&lMẸO&8]&r
+
+function tinnhanSend(idx: number):
+    play sound "{@sound}" with volume {@sound-volume} and pitch {@sound-pitch} to all players
+    if {_idx} is 1:
+        send formatted "{@prefix} &7Mỗi 10 cấp nhận &a1 điểm kỹ năng &7— mở <hover:show_text:'<green>Nhấp để mở /capdo'><click:run_command:'/capdo'>&a&n[/capdo]</click></hover><reset> &7để tự chọn chỉ số!" to all players
+    else if {_idx} is 2:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<green>Nhấp để mở /kynang'><click:run_command:'/kynang'>&a&n[/kynang]</click></hover><reset> &7để xem và kích hoạt kỹ năng theo cấp!" to all players
+    else if {_idx} is 3:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<gold>Nhấp để mở /shopcap'><click:run_command:'/shopcap'>&6&n[/shopcap]</click></hover><reset> &7để xem vật phẩm mở khóa theo cấp trong &6/shop&7!" to all players
+    else if {_idx} is 4:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<gold>Nhấp để mở /muagiai'><click:run_command:'/muagiai'>&6&n[/muagiai]</click></hover><reset> &7để xem mùa giải và nhận thưởng các mốc!" to all players
+    else if {_idx} is 5:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<aqua>Nhấp để mở /sukien'><click:run_command:'/sukien'>&b&n[/sukien]</click></hover><reset> &7để xem sự kiện đang diễn ra và các lối tắt!" to all players
+    else if {_idx} is 6:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<green>Nhấp để mở /4mua'><click:run_command:'/4mua'>&a&n[/4mua]</click></hover><reset> &7để xem chu kỳ 4 mùa Xuân–Hạ–Thu–Đông và buff hiện tại!" to all players
+    else if {_idx} is 7:
+        send formatted "{@prefix} &7Thử vận may tại <hover:show_text:'<light_purple>Nhấp để mở Vòng Quay'><click:run_command:'/vongquay'>&d&n[/vongquay]</click></hover><reset> &7— tối đa &d12 lượt/mùa &7và có vé miễn phí!" to all players
+    else if {_idx} is 8:
+        send formatted "{@prefix} &7Ghé <hover:show_text:'<light_purple>Nhấp để mở Shop Bí Ẩn'><click:run_command:'/bian'>&d&n[/bian]</click></hover><reset> &7để săn bảo vật và gói tiếp tế giới hạn mỗi mùa!" to all players
+    else if {_idx} is 9:
+        send formatted "{@prefix} &7Thương nhân chợ đen xuất hiện &e30 phút &7mỗi &e2 giờ &7— xem tại <hover:show_text:'<dark_purple>Nhấp để xem Chợ Đen'><click:run_command:'/choden'>&5&n[/choden]</click></hover><reset>!" to all players
+    else if {_idx} is 10:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<light_purple>Nhấp để mở menu Chợ Đặc Biệt'><click:run_command:'/cho'>&d&n[/cho]</click></hover><reset> &7để gộp nhanh Vòng Quay, Shop Bí Ẩn, Chợ Đen và Hộp Quà!" to all players
+    else if {_idx} is 11:
+        send formatted "{@prefix} &7Nâng cấp vũ khí/giáp/công cụ tới &6+999 &7tại <hover:show_text:'<gold>Nhấp để mở Lò Rèn'><click:run_command:'/ren'>&6&n[/ren]</click></hover><reset>!" to all players
+    else if {_idx} is 12:
+        send formatted "{@prefix} &7Thử vận may &cRèn Đôi (x2→x64) &7tại <hover:show_text:'<red>Nhấp để mở Rèn Đôi'><click:run_command:'/rendoi'>&c&n[/rendoi]</click></hover><reset> &7— nhớ mang &bBùa Bảo Hiểm&7!" to all players
+    else if {_idx} is 13:
+        send formatted "{@prefix} &7Mở <hover:show_text:'<light_purple>Nhấp để mở hệ thống Bùa'><click:run_command:'/bua'>&d&n[/bua]</click></hover><reset> &7để xem và trang bị Bùa (x2 LV, x1.5 tiền, may mắn...)!" to all players
+    else if {_idx} is 14:
+        send formatted "{@prefix} &7Vật phẩm thừa khi túi đầy sẽ vào <hover:show_text:'<gold>Nhấp để mở Kho Thưởng'><click:run_command:'/tui'>&6&n[/tui]</click></hover><reset> &7— không sợ mất đồ!" to all players
+    else if {_idx} is 15:
+        send formatted "{@prefix} &7Bật <hover:show_text:'<green>Nhấp để mở Bán Nhanh'><click:run_command:'/bannhanh'>&a&n[/bannhanh]</click></hover><reset> &7để tự động bán đá/quặng không dùng mỗi ngày!" to all players
+    else if {_idx} is 16:
+        send formatted "{@prefix} &7Hộp Quà Bí Ẩn mở mỗi &e10 phút &7— nhận tiền và săn &6Quà Tối Thượng (~0.3%%) &7tại <hover:show_text:'<gold>Nhấp để mở Hộp Quà'><click:run_command:'/homqua'>&6&n[/homqua]</click></hover><reset>!" to all players
+    else if {_idx} is 17:
+        send formatted "{@prefix} &7Câu cá, bán cá và thử thách tại <hover:show_text:'<aqua>Nhấp để mở Câu Cá'><click:run_command:'/cauca'>&b&n[/cauca]</click></hover><reset> &7— săn cá hiếm và lập kỷ lục!" to all players
+    else if {_idx} is 18:
+        send formatted "{@prefix} &7Sự kiện &cTruy Nã &7— săn quái nhận thưởng, xem tại <hover:show_text:'<red>Nhấp để xem Truy Nã'><click:run_command:'/truyna'>&c&n[/truyna]</click></hover><reset>!" to all players
+    else if {_idx} is 19:
+        send formatted "{@prefix} &7Ngày &6Kiến Thiết &7— xây dựng và nhận thưởng, xem tại <hover:show_text:'<gold>Nhấp để xem Kiến Thiết'><click:run_command:'/kienthiet'>&6&n[/kienthiet]</click></hover><reset>!" to all players
+    else if {_idx} is 20:
+        send formatted "{@prefix} &7Boss đêm xuất hiện khi trời tối — xem trạng thái tại <hover:show_text:'<yellow>Nhấp để xem Boss Đêm'><click:run_command:'/bossdem'>&e&n[/bossdem]</click></hover><reset>!" to all players
+    else if {_idx} is 21:
+        send formatted "{@prefix} &7Triệu hồi Wither có thể kích hoạt &cHard Wither &7— xem tại <hover:show_text:'<red>Nhấp để xem Hard Wither'><click:run_command:'/hardwither'>&c&n[/hardwither]</click></hover><reset>!" to all players
+    else if {_idx} is 22:
+        send formatted "{@prefix} &7Đầu tư cổ phần tại <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/chungkhoan'>&e&n[/chungkhoan]</click></hover><reset> &7— mua thấp bán cao, cẩn thận tin đồn!" to all players
+    else if {_idx} is 23:
+        send formatted "{@prefix} &7Thợ Tinh Luyện xuất hiện cuối mùa — xem tọa độ tại <hover:show_text:'<yellow>Nhấp để xem Thợ Tinh Luyện'><click:run_command:'/tinhluyen'>&e&n[/tinhluyen]</click></hover><reset>!" to all players
+    else if {_idx} is 24:
+        send formatted "{@prefix} &7Bật/tắt bảng thông tin bên phải bằng <hover:show_text:'<green>Nhấp để bật/tắt bảng'><click:run_command:'/sb'>&a&n[/sb]</click></hover><reset>!" to all players
+    else if {_idx} is 25:
+        send formatted "{@prefix} &7Nghiêm cấm hack/cheat, X-Ray và lợi dụng lỗi game — chơi đẹp để giữ cộng đồng văn minh nhé!" to all players
+    else:
+        send formatted "{@prefix} &7Cần hỗ trợ? Mở <hover:show_text:'<aqua>Nhấp để mở Menu Trung Tâm'><click:run_command:'/sukien'>&b&n[/sukien]</click></hover><reset> &7để xem mọi tính năng của server!" to all players
+
+on load:
+    if {tips::index} is not set:
+        set {tips::index} to 1
+    if {tips::index} < 1:
+        set {tips::index} to 1
+    if {tips::index} > {@total-tips}:
+        set {tips::index} to 1
+    send "&a[Tin Nhắn Nhỏ] Đã nạp {@total-tips} tin nhắn ngắn (mỗi {@interval-seconds} giây = 5 phút/tin)." to console
+
+every {@interval-seconds} seconds:
+    if number of all players <= 0:
+        stop
+    set {_idx} to {tips::index} ? 1
+    if {_idx} < 1:
+        set {_idx} to 1
+    if {_idx} > {@total-tips}:
+        set {_idx} to 1
+    tinnhanSend({_idx})
+    add 1 to {_idx}
+    if {_idx} > {@total-tips}:
+        set {_idx} to 1
+    set {tips::index} to {_idx}
+
+command /tinnhan [<text>] [<number>]:
+    trigger:
+        if sender does not have permission "tinnhan.admin":
+            if sender does not have permission "eventmanager.admin":
+                send "&cBạn không có quyền dùng lệnh này!"
+                stop
+        if arg-1 is "next":
+            set {_idx} to {tips::index} ? 1
+            if {_idx} < 1:
+                set {_idx} to 1
+            if {_idx} > {@total-tips}:
+                set {_idx} to 1
+            tinnhanSend({_idx})
+            add 1 to {_idx}
+            if {_idx} > {@total-tips}:
+                set {_idx} to 1
+            set {tips::index} to {_idx}
+            stop
+        if arg-1 is "show":
+            set {_n} to arg-2 ? 1
+            if {_n} < 1:
+                set {_n} to 1
+            if {_n} > {@total-tips}:
+                set {_n} to {@total-tips}
+            tinnhanSend(floor({_n}))
+            stop
+        send "&eCách dùng: /tinnhan next | /tinnhan show <1..{@total-tips}>"

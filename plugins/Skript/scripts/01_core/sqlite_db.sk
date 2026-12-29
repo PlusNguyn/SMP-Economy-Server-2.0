@@ -1,0 +1,31 @@
+# ============================================================
+# SQLITE WRAPPERS (01_core/sqlite_db.sk)
+# Cầu nối lưu trữ trực tiếp vào SQLite (plugins/SmpSqliteDB/smp_data.db)
+# ============================================================
+
+function dbSet(ns: text, key: text, val: text):
+    set sqlite value {_key} in {_ns} to {_val}
+
+function dbSetNum(ns: text, key: text, val: number):
+    set sqlite value {_key} in {_ns} to "%{_val}%"
+
+function dbGet(ns: text, key: text, fallback: text = "") :: text:
+    set {_v} to sqlite value {_key} in {_ns}
+    if {_v} is not set:
+        return {_fallback}
+    return {_v}
+
+function dbGetNum(ns: text, key: text, fallback: number = 0) :: number:
+    set {_raw} to sqlite value {_key} in {_ns}
+    if {_raw} is not set:
+        return {_fallback}
+    set {_n} to {_raw} parsed as number
+    if {_n} is not set:
+        return {_fallback}
+    return {_n}
+
+function dbDel(ns: text, key: text):
+    delete sqlite value {_key} in {_ns}
+
+function dbLog(cat: text, actor: text, detail: text):
+    log sqlite event {_cat} actor {_actor} detail {_detail}

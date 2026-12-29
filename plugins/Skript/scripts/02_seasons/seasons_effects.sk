@@ -1,0 +1,574 @@
+# ============================================================
+# 4 MÙA — HIỆU ỨNG, THỜI TIẾT, TAN BĂNG & SỰ KIỆN (02_seasons/seasons_effects.sk)
+# - Xuân (bản cũ): on grow +40% / mía-tre +30%, nhân giống 35% +XP, Hồi Phục I ban ngày ngoài trời, mưa phùn 40%, tan băng/tuyết
+# - Hạ (bản cũ): tụt đói nhẹ (0.5/18s ngoài trời ban ngày, arid x2), giáp nặng Mệt Mỏi I, +20% dmg lửa, mưa dông 10–30%, hạt khói
+# - Thu (gộp cũ & mới): +25% rơi quặng (event_mining.sk) + 18% quà thu hoạch/chặt cây + -20% dmg rơi + gió giật + lá rơi
+# - Đông (bản cũ, cấm đóng băng nước): quái đêm 100–250$ + 2–5 XP, sưởi ấm / winter_elytra miễn lạnh + Kháng Cự I, freeze time + Chậm I + rét cóng -2 HP/30s, cấm đóng băng nước toàn overworld
+# ============================================================
+
+options:
+    summer-fire-dmg-mult: 1.2
+    autumn-fall-dmg-mult: 0.8
+    autumn-bonus-crop-chance: 18
+    autumn-wind-min-y: 90
+    autumn-wind-cooldown: 35
+    winter-mob-money-min: 100
+    winter-mob-money-max: 250
+    weather-interval-seconds: 180
+    tick-interval-seconds: 3
+    snow-interval-seconds: 1
+    cold-delay-ticks: 3
+    thaw-radius-chunks: 16
+    thaw-interval-ticks: 5
+    winter-cold-dmg-delay-seconds: 60
+    winter-cold-dmg-interval-seconds: 30
+    winter-cold-dmg-hearts: 1
+
+function fourSeasonThawResetState():
+    delete {four::thawed::*}
+    delete {four::thaw-ring::*}
+    delete {four::thaw-idx::*}
+    delete {four::thaw-last-chunk::*}
+    delete {four::thaw-done-chunk::*}
+    delete {four::thaw-p-idx}
+
+function fourSeasonThawChunk(w: world, cx: number, cz: number):
+    set {_baseX} to {_cx} * 16
+    set {_baseZ} to {_cz} * 16
+    loop integers from 0 to 15:
+        set {_x} to {_baseX} + loop-value
+        loop integers from 0 to 15:
+            set {_z} to {_baseZ} + loop-value-2
+            set {_probe} to location({_x}, 64, {_z}, {_w})
+            set {_top} to highest solid block at {_probe}
+            if {_top} is not set:
+                continue
+            set {_topLoc} to location of {_top}
+            set {_t} to type of {_top}
+            set {_above} to block above {_top}
+            set {_at} to type of {_above}
+            set {_hasSnow} to false
+            if {_at} is snow:
+                set {_hasSnow} to true
+            else if {_t} is snow:
+                set {_hasSnow} to true
+            set {_hasIce} to false
+            if {_t} is ice or frosted ice:
+                set {_hasIce} to true
+            if {_hasSnow} is false:
+                if {_hasIce} is false:
+                    continue
+            if fourSeasonClimateAtLoc({_topLoc}) is "cold":
+                continue
+            if {_at} is snow:
+                set block at location of {_above} to air
+            if {_t} is snow:
+                set block at {_topLoc} to air
+                set {_below} to block below {_top}
+                set {_bt} to type of {_below}
+                if {_bt} is ice:
+                    if {em::placed::%location of {_below}%} is not true:
+                        set block at location of {_below} to water
+                else if {_bt} is frosted ice:
+                    set block at location of {_below} to water
+            else if {_t} is ice:
+                if {em::placed::%{_topLoc}%} is not true:
+                    set block at {_topLoc} to water
+            else if {_t} is frosted ice:
+                set block at {_topLoc} to water
+
+function fourSeasonThawNextChunk(p: player, w: world) :: boolean:
+    set {_uuid} to uuid of {_p}
+    set {_wn} to name of {_w}
+    set {_pcx} to floor((x-coordinate of {_p}) / 16)
+    set {_pcz} to floor((z-coordinate of {_p}) / 16)
+    set {_curKey} to "%{_pcx}%_%{_pcz}%"
+    if {four::thaw-last-chunk::%{_uuid}%} is not {_curKey}:
+        set {four::thaw-last-chunk::%{_uuid}%} to {_curKey}
+        set {four::thaw-ring::%{_uuid}%} to 0
+        set {four::thaw-idx::%{_uuid}%} to 0
+        delete {four::thaw-done-chunk::%{_uuid}%}
+    if {four::thaw-done-chunk::%{_uuid}%} is {_curKey}:
+        return false
+    set {_r} to {four::thaw-ring::%{_uuid}%} ? 0
+    set {_idx} to {four::thaw-idx::%{_uuid}%} ? 0
+    loop 64 times:
+        if {_r} > {@thaw-radius-chunks}:
+            set {four::thaw-done-chunk::%{_uuid}%} to {_curKey}
+            return false
+        if {_r} is 0:
+            set {_dx} to 0
+            set {_dz} to 0
+            set {_r} to 1
+            set {_idx} to 0
+        else:
+            set {_e} to {_r} * 2
+            if {_idx} < {_e}:
+                set {_dx} to 0 - {_r} + {_idx}
+                set {_dz} to 0 - {_r}
+            else if {_idx} < {_e} * 2:
+                set {_dx} to {_r}
+                set {_dz} to 0 - {_r} + ({_idx} - {_e})
+            else if {_idx} < {_e} * 3:
+                set {_dx} to {_r} - ({_idx} - ({_e} * 2))
+                set {_dz} to {_r}
+            else:
+                set {_dx} to 0 - {_r}
+                set {_dz} to {_r} - ({_idx} - ({_e} * 3))
+            add 1 to {_idx}
+            if {_idx} >= {_r} * 8:
+                add 1 to {_r}
+                set {_idx} to 0
+        set {_cx} to {_pcx} + {_dx}
+        set {_cz} to {_pcz} + {_dz}
+        set {_cKey} to "%{_wn}%_%{_cx}%_%{_cz}%"
+        if {four::thawed::%{_cKey}%} is true:
+            continue
+        set {_probe} to location(({_cx} * 16) + 8, 64, ({_cz} * 16) + 8, {_w})
+        if chunk at {_probe} is not loaded:
+            continue
+        set {four::thawed::%{_cKey}%} to true
+        set {four::thaw-ring::%{_uuid}%} to {_r}
+        set {four::thaw-idx::%{_uuid}%} to {_idx}
+        fourSeasonThawChunk({_w}, {_cx}, {_cz})
+        return true
+    set {four::thaw-ring::%{_uuid}%} to {_r}
+    set {four::thaw-idx::%{_uuid}%} to {_idx}
+    return false
+
+# Thời tiết phụ trợ theo mùa (bản cũ)
+every {@weather-interval-seconds} seconds:
+    if {hardwither::active} is true:
+        stop
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    if number of all players <= 0:
+        stop
+    set {_id} to fourSeasonId()
+    if fourSeasonIsClear({_w}) is false:
+        stop
+    if {_id} is 0:
+        chance of 40%:
+            set weather in {_w} to rainy
+    else if {_id} is 1:
+        if {em::phase} is "NIGHT":
+            chance of 30%:
+                set weather in {_w} to thundering
+        else:
+            chance of 10%:
+                set weather in {_w} to thundering
+    else if {_id} is 2:
+        chance of 22%:
+            set weather in {_w} to rainy
+    else:
+        chance of 55%:
+            set weather in {_w} to rainy
+
+# Tan băng & tuyết dần khi bước sang Xuân / Hạ
+every {@thaw-interval-ticks} ticks:
+    set {_id} to fourSeasonId()
+    if {_id} is not 0:
+        if {_id} is not 1:
+            stop
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    delete {_plist::*}
+    loop all players:
+        if world of loop-player is {_w}:
+            add loop-player to {_plist::*}
+    set {_cnt} to size of {_plist::*}
+    if {_cnt} <= 0:
+        stop
+    set {_start} to mod(({four::thaw-p-idx} ? 0), {_cnt}) + 1
+    set {four::thaw-p-idx} to mod({_start}, {_cnt})
+    loop {_cnt} times:
+        set {_pi} to mod({_start} - 1 + loop-value - 1, {_cnt}) + 1
+        set {_p} to {_plist::%{_pi}%}
+        if fourSeasonThawNextChunk({_p}, {_w}) is true:
+            stop loop
+
+# Hiệu ứng sinh tồn 4 mùa (mỗi 3s)
+every {@tick-interval-seconds} seconds:
+    fourSeasonSyncFromNewSeasons()
+    set {_id} to fourSeasonId()
+    if {four::last-id} is not set:
+        set {four::last-id} to {_id}
+    else if {four::last-id} is not {_id}:
+        set {four::last-id} to {_id}
+        fourSeasonThawResetState()
+        delete {four::cold-sec::*}
+        delete {four::cold-dmg-sec::*}
+        fourSeasonCheckSeasonBroadcast()
+    else:
+        fourSeasonCheckSeasonBroadcast()
+
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    set {_isPrecip} to fourSeasonIsPrecipitating({_w})
+    set {_isThunder} to fourSeasonIsThundering({_w})
+    set {_phase} to {em::phase} ? "DAY"
+
+    loop all players:
+        set {_p} to loop-player
+        if world of {_p} is not {_w}:
+            continue
+        set {_uuid} to uuid of {_p}
+        set {_climate} to fourSeasonClimate({_p})
+        set {_outdoors} to fourSeasonIsOutdoors({_p})
+        set {_inSurvival} to false
+        if gamemode of {_p} is survival:
+            set {_inSurvival} to true
+
+        # === MÙA XUÂN (0): bản cũ ===
+        if {_id} is 0:
+            delete {four::cold-tick::%{_uuid}%}
+            delete {four::cold-sec::%{_uuid}%}
+            delete {four::cold-dmg-sec::%{_uuid}%}
+            if {_outdoors} is true:
+                if {_isPrecip} is false:
+                    if {_phase} is "DAY":
+                        if {_inSurvival} is true:
+                            if {_climate} is not "cold":
+                                apply ambient potion effect of regeneration of tier 1 for 8 seconds to {_p}
+
+        # === MÙA HẠ (1): bản cũ ===
+        else if {_id} is 1:
+            delete {four::cold-tick::%{_uuid}%}
+            delete {four::cold-sec::%{_uuid}%}
+            delete {four::cold-dmg-sec::%{_uuid}%}
+            if {_climate} is "cold":
+                delete {four::heat-tick::%{_uuid}%}
+            else if {_outdoors} is true:
+                if {_phase} is "DAY":
+                    if {_isPrecip} is false:
+                        if {_inSurvival} is true:
+                            if fourSeasonInWater({_p}) is false:
+                                set {_heatStep} to 1
+                                if fourSeasonIsAridHot({_p}) is true:
+                                    set {_heatStep} to 2
+                                add {_heatStep} to {four::heat-tick::%{_uuid}%}
+                                if {four::heat-tick::%{_uuid}%} >= 6:
+                                    set {four::heat-tick::%{_uuid}%} to 0
+                                    if food level of {_p} > 2:
+                                        set food level of {_p} to max(2, (food level of {_p}) - 0.5)
+                                if fourSeasonHasHeavyArmor({_p}) is true:
+                                    apply ambient potion effect of mining fatigue of tier 1 for 8 seconds to {_p}
+                    else:
+                        delete {four::heat-tick::%{_uuid}%}
+                else:
+                    delete {four::heat-tick::%{_uuid}%}
+                    if {_isThunder} is true:
+                        chance of 12%:
+                            play sound "entity.lightning_bolt.thunder" with volume 0.3 and pitch 0.7 to {_p}
+            else:
+                delete {four::heat-tick::%{_uuid}%}
+
+        # === MÙA THU (2): gộp cũ & mới ===
+        else if {_id} is 2:
+            delete {four::cold-tick::%{_uuid}%}
+            delete {four::cold-sec::%{_uuid}%}
+            delete {four::cold-dmg-sec::%{_uuid}%}
+            if {_outdoors} is true:
+                if {_phase} is "NIGHT":
+                    chance of 18%:
+                        play sound "item.elytra.flying" with volume 0.18 and pitch 0.75 to {_p}
+                if {_inSurvival} is true:
+                    set {_gust} to false
+                    if y-coordinate of {_p} >= {@autumn-wind-min-y}:
+                        set {_gust} to true
+                    else if {_isPrecip} is true:
+                        set {_gust} to true
+                    if {_gust} is true:
+                        set {_canWind} to true
+                        if {four::wind-cd::%{_uuid}%} is set:
+                            if difference between now and {four::wind-cd::%{_uuid}%} < {@autumn-wind-cooldown} seconds:
+                                set {_canWind} to false
+                        if {_canWind} is true:
+                            chance of 14%:
+                                set {four::wind-cd::%{_uuid}%} to now
+                                set {_dirs::*} to north, south, east and west
+                                set {_dir} to a random element out of {_dirs::*}
+                                push {_p} {_dir} at speed 0.32
+                                send action bar "&6[Mùa Thu] &7Một cơn gió giật thổi ngang qua!" to {_p}
+                                play sound "item.elytra.flying" with volume 0.35 and pitch 0.9 to {_p}
+
+        # === MÙA ĐÔNG (3): bản cũ ===
+        else:
+            if {_inSurvival} is true:
+                if {_climate} is "hot" or "arid":
+                    delete {four::cold-tick::%{_uuid}%}
+                    delete {four::cold-sec::%{_uuid}%}
+                    delete {four::cold-dmg-sec::%{_uuid}%}
+                    delete {four::heat-tick::%{_uuid}%}
+                    set freeze time of {_p} to 0 seconds
+                    set {_effSlow} to active slowness potion effect of {_p}
+                    if {_effSlow} is set:
+                        if {_effSlow} is ambient:
+                            remove slowness from potion effects of {_p}
+                else:
+                    set {_warm} to fourSeasonHasHeatSource({_p})
+                    if {_warm} is true:
+                        delete {four::cold-tick::%{_uuid}%}
+                        delete {four::cold-sec::%{_uuid}%}
+                        delete {four::cold-dmg-sec::%{_uuid}%}
+                        delete {four::heat-tick::%{_uuid}%}
+                        set freeze time of {_p} to 0 seconds
+                        set {_effSlow} to active slowness potion effect of {_p}
+                        if {_effSlow} is set:
+                            if {_effSlow} is ambient:
+                                remove slowness from potion effects of {_p}
+                        apply ambient potion effect of resistance of tier 1 for 10 seconds to {_p}
+                    else:
+                        set {_inWater} to fourSeasonInWater({_p})
+                        set {_exposed} to false
+                        if {_outdoors} is true:
+                            set {_exposed} to true
+                        else if {_inWater} is true:
+                            set {_exposed} to true
+                        if {_exposed} is true:
+                            set {_coldStep} to 1
+                            set {_coldSecStep} to {@tick-interval-seconds}
+                            if {_climate} is "cold":
+                                set {_coldStep} to 2
+                                set {_coldSecStep} to {@tick-interval-seconds} * 2
+                            add {_coldStep} to {four::cold-tick::%{_uuid}%}
+                            set {_prevColdSec} to {four::cold-sec::%{_uuid}%} ? 0
+                            add {_coldSecStep} to {four::cold-sec::%{_uuid}%}
+                            set {_curFreeze} to freeze time of {_p}
+                            if {_curFreeze} < 7 seconds:
+                                add 3 seconds to freeze time of {_p}
+                            else:
+                                set freeze time of {_p} to 7 seconds
+                            if {four::cold-tick::%{_uuid}%} >= {@cold-delay-ticks}:
+                                apply ambient potion effect of slowness of tier 1 for 10 seconds to {_p}
+                            if {_outdoors} is true:
+                                add 1 to {four::heat-tick::%{_uuid}%}
+                                if {four::heat-tick::%{_uuid}%} >= 6:
+                                    set {four::heat-tick::%{_uuid}%} to 0
+                                    if food level of {_p} > 2:
+                                        set food level of {_p} to max(2, (food level of {_p}) - 0.5)
+                            if {four::cold-sec::%{_uuid}%} >= {@winter-cold-dmg-delay-seconds}:
+                                set {_doColdDmg} to false
+                                if {_prevColdSec} < {@winter-cold-dmg-delay-seconds}:
+                                    set {_doColdDmg} to true
+                                    set {four::cold-dmg-sec::%{_uuid}%} to 0
+                                else:
+                                    add {@tick-interval-seconds} to {four::cold-dmg-sec::%{_uuid}%}
+                                    if {four::cold-dmg-sec::%{_uuid}%} >= {@winter-cold-dmg-interval-seconds}:
+                                        set {_doColdDmg} to true
+                                        set {four::cold-dmg-sec::%{_uuid}%} to 0
+                                if {_doColdDmg} is true:
+                                    if {_p} is alive:
+                                        set {_dmg} to {@winter-cold-dmg-hearts}
+                                        set {_dmgHp} to {_dmg} * 2
+                                        set {_newHp} to (health of {_p}) - {_dmg}
+                                        play sound "entity.player.hurt_freeze" with volume 0.9 and pitch 1.0 to {_p}
+                                        send action bar "&b&l❄ Rét cóng! &c-%{_dmgHp}% HP &7(rời nước/vào nhà, mặc giáp da hoặc lại gần lửa!)" to {_p}
+                                        if {_newHp} <= 0:
+                                            kill {_p}
+                                        else:
+                                            set health of {_p} to {_newHp}
+                        else:
+                            delete {four::cold-tick::%{_uuid}%}
+                            delete {four::cold-sec::%{_uuid}%}
+                            delete {four::cold-dmg-sec::%{_uuid}%}
+                            delete {four::heat-tick::%{_uuid}%}
+                            set freeze time of {_p} to 0 seconds
+                            set {_effSlow} to active slowness potion effect of {_p}
+                            if {_effSlow} is set:
+                                if {_effSlow} is ambient:
+                                    remove slowness from potion effects of {_p}
+
+# CẤM đóng băng mặt nước toàn bộ overworld vào mùa Đông
+on form of ice:
+    if fourSeasonId() is 3:
+        set {_w} to emWorld()
+        if {_w} is set:
+            if world of event-block is {_w}:
+                cancel event
+
+# Xuân: cây trồng lớn nhanh (+40%) + mía/tre (+30%)
+on grow with priority monitor:
+    if event is cancelled:
+        stop
+    if fourSeasonId() is not 0:
+        stop
+    set {_b} to event-block
+    if {_b} is wheat or carrots or potatoes or beetroots or nether wart or cocoa or pumpkin stem or melon stem or sweet berry bush:
+        if age of {_b} < max age of {_b}:
+            chance of 40%:
+                add 1 to age of {_b}
+    else if {_b} is sugar cane or bamboo:
+        chance of 30%:
+            set {_above} to block above {_b}
+            if {_above} is air:
+                set block at location of {_above} to type of {_b}
+
+# Xuân: nhân giống 35% thêm 3-6 XP
+on entity breed with priority monitor:
+    if event is cancelled:
+        stop
+    if fourSeasonId() is not 0:
+        stop
+    chance of 35%:
+        set {_bonus} to random integer between 3 and 6
+        add {_bonus} to the experience
+
+# Thu: 18% thưởng khi thu hoạch nông sản chín hoặc chặt gỗ (phần +25% quặng chạy ở event_mining.sk)
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if fourSeasonId() is not 2:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_loc} to location of event-block
+    if {em::placed::%{_loc}%} is true:
+        stop
+    set {_isHarvest} to false
+    if vipIsMatureCrop(event-block) is true:
+        set {_isHarvest} to true
+    else if event-block is oak log or spruce log or birch log or jungle log or acacia log or dark oak log or cherry log or mangrove log:
+        set {_isHarvest} to true
+    else if "%type of event-block%" contains "log":
+        set {_isHarvest} to true
+    if {_isHarvest} is false:
+        stop
+    chance of {@autumn-bonus-crop-chance}%:
+        set {_roll} to random integer between 1 and 3
+        if {_roll} is 1:
+            give 1 of apple to player
+        else if {_roll} is 2:
+            set {_cash} to random integer between 50 and 150
+            emGiveMoney(player, {_cash}, "4mua_autumn")
+            send action bar "&6[Mùa Thu] &7Thu hoạch bội thu: &a+%emFormatMoney({_cash})%$" to player
+        else:
+            give 2 of experience bottle to player
+
+# Hạ: +20% sát thương lửa | Thu: -20% sát thương rơi
+on damage of player with priority high:
+    if event is cancelled:
+        stop
+    if damage <= 0:
+        stop
+    set {_id} to fourSeasonId()
+    if {_id} is 1:
+        if damage cause is fire or burning or lava or hot floor:
+            set damage to damage * {@summer-fire-dmg-mult}
+    else if {_id} is 2:
+        if damage cause is fall:
+            set damage to damage * {@autumn-fall-dmg-mult}
+
+# Đông: quái ban đêm rơi thêm 100-250$ + 2-5 XP (bản cũ)
+on death:
+    if fourSeasonId() is not 3:
+        stop
+    if {em::phase} is not "NIGHT":
+        stop
+    if victim is a player:
+        stop
+    if victim is not a monster:
+        stop
+    if text data tag "smp:nightboss" of victim is set:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    if gamemode of {_killer} is not survival:
+        stop
+    set {_cash} to random integer between {@winter-mob-money-min} and {@winter-mob-money-max}
+    emGiveMoney({_killer}, {_cash}, "4mua_winter_mob")
+    set {_xpBonus} to random integer between 2 and 5
+    execute console command "minecraft:experience add %name of {_killer}% %{_xpBonus}% points"
+
+# Hạt môi trường 4 mùa (mỗi 1s)
+every {@snow-interval-seconds} seconds:
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    set {_id} to fourSeasonId()
+    set {_isPrecip} to fourSeasonIsPrecipitating({_w})
+    loop all players:
+        set {_p} to loop-player
+        if world of {_p} is not {_w}:
+            continue
+        if fourSeasonIsOutdoors({_p}) is false:
+            continue
+        set {_climate} to fourSeasonClimate({_p})
+        if {_id} is 0:
+            if {_climate} is "cold":
+                fourSeasonSpawnParticle({_p}, "minecraft:snowflake", 3.0, 6.0, 6.0, 0.02, 10)
+            else:
+                fourSeasonSpawnParticle({_p}, "minecraft:cherry_leaves", 2.5, 5.0, 5.0, 0.02, 5)
+                if {_isPrecip} is true:
+                    fourSeasonSpawnParticle({_p}, "minecraft:cloud", 1.5, 1.8, 1.8, 0.01, 4)
+                else:
+                    chance of 40%:
+                        fourSeasonSpawnParticle({_p}, "minecraft:spore_blossom_air", 2.0, 4.5, 4.5, 0.01, 3)
+        else if {_id} is 1:
+            if {_climate} is not "cold":
+                if {em::phase} is "DAY":
+                    if {_isPrecip} is false:
+                        if fourSeasonIsAridHot({_p}) is true:
+                            chance of 55%:
+                                fourSeasonSpawnParticle({_p}, "minecraft:smoke", 0.35, 3.0, 3.0, 0.02, 4)
+                        else:
+                            chance of 30%:
+                                fourSeasonSpawnParticle({_p}, "minecraft:smoke", 0.3, 2.5, 2.5, 0.02, 2)
+        else if {_id} is 2:
+            if {_climate} is "cold":
+                fourSeasonSpawnParticle({_p}, "minecraft:snowflake", 3.0, 6.0, 6.0, 0.02, 12)
+            else:
+                fourSeasonSpawnParticle({_p}, "minecraft:white_ash", 2.6, 5.0, 5.0, 0.02, 4)
+                if {_climate} is "temperate":
+                    chance of 40%:
+                        fourSeasonSpawnParticle({_p}, "minecraft:cherry_leaves", 2.5, 4.5, 4.5, 0.02, 3)
+        else:
+            if {_climate} is not "hot":
+                if {_climate} is not "arid":
+                    set {_snowAmt} to 22
+                    if {_climate} is "cold":
+                        set {_snowAmt} to 30
+                    fourSeasonSpawnParticle({_p}, "minecraft:snowflake", 3.2, 6.5, 6.5, 0.03, {_snowAmt})
+                    if fourSeasonHasHeatSource({_p}) is false:
+                        chance of 35%:
+                            fourSeasonSpawnParticle({_p}, "minecraft:cloud", 1.45, 0.25, 0.25, 0.01, 2)
+
+on load:
+    set {four::last-id} to fourSeasonId()
+    delete {four::heat-tick::*}
+    delete {four::cold-tick::*}
+    delete {four::cold-sec::*}
+    delete {four::cold-dmg-sec::*}
+    delete {four::wind-cd::*}
+    fourSeasonThawResetState()
+
+on unload:
+    delete {four::heat-tick::*}
+    delete {four::cold-tick::*}
+    delete {four::cold-sec::*}
+    delete {four::cold-dmg-sec::*}
+    delete {four::wind-cd::*}
+    delete {four::thawed::*}
+    delete {four::thaw-ring::*}
+    delete {four::thaw-idx::*}
+    delete {four::thaw-last-chunk::*}
+    delete {four::thaw-done-chunk::*}
+    delete {four::thaw-p-idx}
+
+on quit:
+    set {_uuid} to uuid of player
+    delete {four::heat-tick::%{_uuid}%}
+    delete {four::cold-tick::%{_uuid}%}
+    delete {four::cold-sec::%{_uuid}%}
+    delete {four::cold-dmg-sec::%{_uuid}%}
+    delete {four::wind-cd::%{_uuid}%}
+    delete {four::thaw-ring::%{_uuid}%}
+    delete {four::thaw-idx::%{_uuid}%}
+    delete {four::thaw-last-chunk::%{_uuid}%}
+    delete {four::thaw-done-chunk::%{_uuid}%}

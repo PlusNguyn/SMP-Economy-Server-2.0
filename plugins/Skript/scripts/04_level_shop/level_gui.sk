@@ -1,0 +1,221 @@
+# ============================================================
+# GUI CẤP ĐỘ, CỘNG ĐIỂM KỸ NĂNG TỰ CHỌN (04_level_shop/level_gui.sk)
+# - Mỗi 10 cấp nhận 1 điểm kỹ năng, tự chọn cộng vào 1 trong 6 chỉ số
+# Lệnh: /capdo (/lv, /level, /stats, /tiemnang) [addxp|setlv|addpts]
+# ============================================================
+
+options:
+    prefix: &a[Cấp Độ]&r
+    gui-title: &2&l✦ CẤP ĐỘ & ĐIỂM KỸ NĂNG ✦
+    max-level: 9999
+    cap-atk: 250
+    cap-crit: 60
+    cap-hp: 400
+    cap-armor: 120
+    cap-speed: 60
+    cap-luck: 100
+
+function lvStatCap(key: text) :: number:
+    if {_key} is "crit":
+        return {@cap-crit}
+    if {_key} is "hp":
+        return {@cap-hp}
+    if {_key} is "armor":
+        return {@cap-armor}
+    if {_key} is "speed":
+        return {@cap-speed}
+    if {_key} is "luck":
+        return {@cap-luck}
+    return {@cap-atk}
+
+function lvStatLabel(key: text) :: text:
+    if {_key} is "atk":
+        return "&cTấn Công (ATK)"
+    if {_key} is "crit":
+        return "&6Chí Mạng (Crit)"
+    if {_key} is "hp":
+        return "&aMáu Tối Đa (HP)"
+    if {_key} is "armor":
+        return "&bGiáp (Armor)"
+    if {_key} is "speed":
+        return "&fTốc Độ (Speed)"
+    return "&2May Mắn (Luck)"
+
+function lvAddStatPoint(p: player, key: text, count: number):
+    set {_uuid} to uuid of {_p}
+    set {_availPts} to {lv::pts::%{_uuid}%} ? 0
+    if {_availPts} <= 0:
+        send "{@prefix} &cBạn chưa có điểm kỹ năng! &7(Mỗi 10 cấp nhận +1 điểm)" to {_p}
+        play sound "block.note_block.bass" with volume 0.7 and pitch 0.9 to {_p}
+        stop
+    set {_cur} to {lv::stat::%{_uuid}%::%{_key}%} ? 0
+    set {_cap} to lvStatCap({_key})
+    if {_cur} >= {_cap}:
+        send "{@prefix} &e%lvStatLabel({_key})% &eđã đạt trần tối đa (%{_cap}%)!" to {_p}
+        play sound "block.note_block.bass" with volume 0.7 and pitch 0.9 to {_p}
+        stop
+    set {_room} to {_cap} - {_cur}
+    set {_add} to min({_availPts}, min({_room}, max(1, floor({_count}))))
+    subtract {_add} from {lv::pts::%{_uuid}%}
+    add {_add} to {lv::stat::%{_uuid}%::%{_key}%}
+    lvSavePlayer({_uuid})
+    lvSyncAttributes({_p})
+    play sound "entity.experience_orb.pickup" with volume 0.85 and pitch 1.35 to {_p}
+    send "{@prefix} &aĐã cộng &e+%{_add}% &avào %lvStatLabel({_key})% &7(%{lv::stat::%{_uuid}%::%{_key}%}%/%{_cap}% • còn &e%{lv::pts::%{_uuid}%}% &7điểm)" to {_p}
+    openLevelGUI({_p})
+
+function lvBuildStatIcon(p: player, key: text, icon: item, perPt: text, totalTxt: text) :: item:
+    set {_uuid} to uuid of {_p}
+    set {_cur} to {lv::stat::%{_uuid}%::%{_key}%} ? 0
+    set {_cap} to lvStatCap({_key})
+    set {_pts} to {lv::pts::%{_uuid}%} ? 0
+    set name of {_icon} to "%lvStatLabel({_key})% &7(%{_cur}%/%{_cap}%)"
+    if {_cur} >= {_cap}:
+        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)" and "&6✔ Đã đạt trần tối đa!"
+    else if {_pts} > 0:
+        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)", "&eTrái: +1 &8| &ePhải: +5" and "&bShift+Trái: Cộng tất cả"
+    else:
+        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)" and "&8Cần điểm kỹ năng (mỗi 10 LV +1đ)"
+    return {_icon}
+
+function openLevelGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to {_pane}
+    set {_uuid} to uuid of {_p}
+    set {_lv} to {lv::level::%{_uuid}%} ? 1
+    set {_maxLv} to {lv::maxlv::%{_uuid}%} ? {_lv}
+    set {_xp} to {lv::xp::%{_uuid}%} ? 0
+    set {_need} to lvNeedXp({_lv})
+    set {_pct} to round(min(100, ({_xp} / max(1, {_need})) * 100))
+    set {_pts} to {lv::pts::%{_uuid}%} ? 0
+    set {_nextMil} to (floor({_maxLv} / 10) + 1) * 10
+    set {_milLine} to "&7Mốc +1 điểm tiếp: &eLV %{_nextMil}% &8(10 LV = +1đ)"
+    if {_maxLv} >= {@max-level}:
+        set {_milLine} to "&6✔ Đã đạt mốc cấp tối đa!"
+
+    set slot 4 of {_gui} to 1 of experience bottle named "&a&lLV %{_lv}% / {@max-level}" with lore "&7XP: &e%emFormatMoney({_xp})% &7/ &f%emFormatMoney({_need})% &7(&a%{_pct}%%%&7)", "&7Điểm kỹ năng: &a&l%{_pts}%", {_milLine} and "&8Chết trừ 1–3 LV (giữ điểm & kỹ năng)"
+
+    set {_atk} to {lv::stat::%{_uuid}%::atk} ? 0
+    set {_crit} to {lv::stat::%{_uuid}%::crit} ? 0
+    set {_hp} to {lv::stat::%{_uuid}%::hp} ? 0
+    set {_armor} to {lv::stat::%{_uuid}%::armor} ? 0
+    set {_speed} to {lv::stat::%{_uuid}%::speed} ? 0
+    set {_luck} to {lv::stat::%{_uuid}%::luck} ? 0
+
+    set {_atkVal} to round({_atk} * 10) / 100
+    set {_critVal} to round({_crit} * 20) / 100
+    set {_hpVal} to round({_hp} * 20) / 100
+    set {_armorVal} to round({_armor} * 8) / 100
+    set {_speedVal} to round({_speed} * 20) / 100
+    set {_luckVal} to round({_luck} * 40) / 100
+
+    set slot 10 of {_gui} to lvBuildStatIcon({_p}, "atk", 1 of iron sword, "+0.1 DMG/đ", "+%{_atkVal}% DMG")
+    set slot 11 of {_gui} to lvBuildStatIcon({_p}, "crit", 1 of blaze powder, "+0.2%%/đ", "+%{_critVal}%%%")
+    set slot 12 of {_gui} to lvBuildStatIcon({_p}, "hp", 1 of golden apple, "+0.2 HP/đ", "+%{_hpVal}% HP")
+    set slot 14 of {_gui} to lvBuildStatIcon({_p}, "armor", 1 of iron chestplate, "+0.08/đ", "+%{_armorVal}%")
+    set slot 15 of {_gui} to lvBuildStatIcon({_p}, "speed", 1 of feather, "+0.2%%/đ", "+%{_speedVal}%%%")
+    set slot 16 of {_gui} to lvBuildStatIcon({_p}, "luck", 1 of emerald, "+0.4%%/đ", "+%{_luckVal}%%%")
+
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 21 of {_gui} to 1 of golden pickaxe named "&6&lKỹ Năng Theo LV (/kynang)" with lore "&75 vũ khí • 5 công cụ • 3 bị động" and "&e▶ Click để mở"
+    set slot 23 of {_gui} to 1 of chest named "&2&lShop Theo Cấp (/shopcap)" with lore "&7Xem tiến độ mở khóa /shop" and "&e▶ Click để mở"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        set {_amt} to 1
+        if "%click type%" contains "shift":
+            set {_amt} to 9999
+        else if "%click type%" contains "right":
+            set {_amt} to 5
+        if {_s} is 10:
+            lvAddStatPoint(player, "atk", {_amt})
+        else if {_s} is 11:
+            lvAddStatPoint(player, "crit", {_amt})
+        else if {_s} is 12:
+            lvAddStatPoint(player, "hp", {_amt})
+        else if {_s} is 14:
+            lvAddStatPoint(player, "armor", {_amt})
+        else if {_s} is 15:
+            lvAddStatPoint(player, "speed", {_amt})
+        else if {_s} is 16:
+            lvAddStatPoint(player, "luck", {_amt})
+        else if {_s} is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 21:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/kynang"
+        else if {_s} is 23:
+            close inventory of player
+            wait 1 tick
+            openUnlockShopGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+command /capdo [<text>] [<text>] [<text>]:
+    aliases: /lv, /level, /stats, /tiemnang
+    trigger:
+        if arg-1 is "admin":
+            if sender does not have permission "eventmanager.admin":
+                send "{@prefix} &cBạn không có quyền!"
+                stop
+            send "{@prefix} &eDùng: /capdo addxp <tên> <số> | /capdo setlv <tên> <cấp> | /capdo addpts <tên> <số>"
+            stop
+        if arg-1 is "addxp":
+            if sender does not have permission "eventmanager.admin":
+                stop
+            set {_t} to arg-2 parsed as player
+            set {_amt} to arg-3 parsed as number
+            if {_t} is online:
+                if {_amt} > 0:
+                    lvAddXp({_t}, {_amt})
+                    send "{@prefix} &aĐã cộng %{_amt}% điểm LV cho %{_t}%."
+            stop
+        if arg-1 is "setlv":
+            if sender does not have permission "eventmanager.admin":
+                stop
+            set {_t} to arg-2 parsed as player
+            set {_newLv} to arg-3 parsed as number
+            if {_t} is online:
+                if {_newLv} >= 1:
+                    set {_u} to uuid of {_t}
+                    set {lv::level::%{_u}%} to min({@max-level}, floor({_newLv}))
+                    if {lv::level::%{_u}%} > ({lv::maxlv::%{_u}%} ? 1):
+                        set {lv::maxlv::%{_u}%} to {lv::level::%{_u}%}
+                    set {lv::xp::%{_u}%} to 0
+                    lvSavePlayer({_u})
+                    send "{@prefix} &aĐã đặt LV của %{_t}% = %{lv::level::%{_u}%}%."
+            stop
+        if arg-1 is "addpts":
+            if sender does not have permission "eventmanager.admin":
+                stop
+            set {_t} to arg-2 parsed as player
+            set {_amt} to arg-3 parsed as number
+            if {_t} is online:
+                if {_amt} > 0:
+                    set {_u} to uuid of {_t}
+                    add floor({_amt}) to {lv::pts::%{_u}%}
+                    lvSavePlayer({_u})
+                    send "{@prefix} &aĐã cộng %floor({_amt})% điểm kỹ năng cho %{_t}% (Hiện có: %{lv::pts::%{_u}%}%)."
+                    send "{@prefix} &aBạn nhận được &e+%floor({_amt})% điểm kỹ năng &a(Mở /capdo để chọn)!" to {_t}
+            stop
+        if sender is a player:
+            openLevelGUI(player)
+        else:
+            send "{@prefix} Chỉ dùng GUI trong game."

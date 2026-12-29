@@ -1,0 +1,459 @@
+# ==========================================
+# SỰ KIỆN HỘP QUÀ BÍ ẨN (06_special_shop/mystery_box.sk)
+# Copy nguyên cơ chế từ xoso.sk — chỉ đổi tên sang Hộp Quà Bí Ẩn (tránh từ nhạy cảm)
+# Tự động mỗi 10 phút | Đếm ngược 5 giây | Thưởng: 100$ - 499.999$ (Quà Tối Thượng ~0.3%: 1.000.000$ - 10.000.000$ + tối đa 1.000.000$ Quỹ)
+# ==========================================
+
+options:
+    prefix: &8[&6&lHỘP QUÀ BÍ ẨN&8] &r
+    interval-minutes: 10        # Chu kỳ mở thưởng (10 phút)
+    countdown-seconds: 5        # Đếm ngược trước khi mở thưởng (5 giây)
+    min-players: 1              # Số người chơi tối thiểu để chạy
+    afk-timeout-seconds: 300    # Phải có hoạt động thực trong 5 phút gần nhất mới được mở miễn phí
+    daily-free-cap: 0           # Tối đa lượt mở miễn phí / ngày thực (0 = không giới hạn)
+    pot-cap: 1000000            # Trần quỹ cộng dồn (1.000.000$)
+    gui-title: &6&l✦ HỘP QUÀ BÍ ẨN ✦
+
+function homquaTodayKey() :: text:
+    return now formatted as "yyyy-MM-dd"
+
+function homquaEnsureDayKey():
+    set {_today} to homquaTodayKey()
+    if {homqua::day-key} is not {_today}:
+        set {homqua::day-key} to {_today}
+        delete {homqua::daily-count::*}
+
+function homquaSavePot():
+    dbSetNum("homqua", "next_pot", {homqua::next_pot} ? 0)
+
+function homquaSaveRecord():
+    dbSetNum("homqua", "record", {homqua::record::amount} ? 0)
+    dbSet("homqua", "record_player", {homqua::record::player} ? "Chưa có")
+
+on load:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+    # Nạp dữ liệu từ SQLite (tương thích key cũ của mystery_box.sk)
+    set {_dbPot} to dbGetNum("homqua", "next_pot", 0)
+    if {_dbPot} > 0:
+        if ({homqua::next_pot} ? 0) is 0:
+            set {homqua::next_pot} to {_dbPot}
+    set {_dbRec} to dbGetNum("homqua", "record", 0)
+    if {_dbRec} > 0:
+        set {homqua::record::amount} to {_dbRec}
+        set {homqua::record::player} to dbGet("homqua", "record_player", "Chưa có")
+    if ({homqua::pot} ? 0) > 0:
+        add {homqua::pot} to {homqua::next_pot}
+    delete {homqua::pot}
+    if ({homqua::next_pot} ? 0) > {@pot-cap}:
+        set {homqua::next_pot} to {@pot-cap}
+    homquaSavePot()
+    delete {homqua::running}
+    if {homqua::next_run} is not set:
+        set {homqua::next_run} to now
+        add {@interval-minutes} minutes to {homqua::next_run}
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+    add 1 to {homqua::round}
+    if ({homqua::pot} ? 0) > 0:
+        add {homqua::pot} to {homqua::next_pot}
+    delete {homqua::pot}
+    if ({homqua::next_pot} ? 0) > {@pot-cap}:
+        set {homqua::next_pot} to {@pot-cap}
+    homquaSavePot()
+    delete {homqua::running}
+
+# 1. TỰ ĐỘNG KÍCH HOẠT MỖI 10 PHÚT
+every 10 seconds:
+    {homqua::running} is not true
+    if amount of all players >= {@min-players}:
+        if now >= {homqua::next_run}:
+            startMysteryBoxEvent()
+
+# 2. HÀM ĐẾM NGƯỢC 5 GIÂY & MỞ THƯỞNG
+function startMysteryBoxEvent():
+    if {homqua::running} is true:
+        stop
+    set {homqua::running} to true
+    add 1 to {homqua::round}
+    set {_round} to {homqua::round}
+
+    set {homqua::next_run} to now
+    add {@interval-minutes} minutes to {homqua::next_run}
+
+    set {_startPot} to min({@pot-cap}, {homqua::next_pot} ? 0)
+    set {homqua::pot} to {_startPot}
+    delete {homqua::next_pot}
+    homquaSavePot()
+
+    set {_vpool::*} to "HỘP QUÀ BÍ ẨN", "GIỜ VÀNG MỞ HỘP", "PHÁT QUÀ BẤT NGỜ", "KHO BÁU ĐỊNH MỆNH", "MỞ HỘP HOÀNG KIM", "ĐẠI HỘI QUÀ TẶNG", "PHÚC LỘC BẤT NGỜ", "MƯA QUÀ TRỜI BAN", "CƠN SỐT VÀNG", "ĐẠI TIỆC TIỀN THƯỞNG", "KỲ TÍCH HỘP QUÀ", "LỘC VÀNG TỪ TRỜI", "KHO QUÀ MAY MẮN", "QUÀ LỚN ĐỊNH MỆNH" and "TÚI QUÀ THIÊN BAN"
+    set {_evName} to emPickVariant("mystery_box", {_vpool::*})
+    emRawBroadcast("")
+    emRawBroadcast("&8&m--------------------------------------------------")
+    emRawBroadcast("{@prefix}&e&lMỞ THƯỞNG %{_evName}% SẮP BẮT ĐẦU!")
+    emRawBroadcast("{@prefix}&7Cơ hội nhận từ &a100$ &7đến &6&l10.000.000$ &7(+ tối đa 1.000.000$ Quỹ • Quà Tối Thượng cực hiếm ~0.3%%)!")
+    if ({homqua::pot} ? 0) > 0:
+        emRawBroadcast("{@prefix}&6Quỹ Hộp Quà Cộng Dồn: &e&l+%emFormatMoney({homqua::pot})%$&7!")
+    emRawBroadcast("&8&m--------------------------------------------------")
+    emRawBroadcast("")
+
+    set {_sec} to {@countdown-seconds}
+    while {_sec} > 0:
+        play sound "block.note_block.pling" with volume 0.9 and pitch 1.3 to all players
+        send action bar "&6&l✦ HỘP QUÀ BÍ ẨN MỞ SAU: &e&l%{_sec}%s" to all players
+        wait 1 second
+        if {_round} is not {homqua::round}:
+            stop
+        if {homqua::running} is not true:
+            stop
+        subtract 1 from {_sec}
+
+    homquaEnsureDayKey()
+    set {_pool::*} to all players
+    delete {_shuffled::*}
+    while size of {_pool::*} > 0:
+        set {_pickP} to a random element out of {_pool::*}
+        remove {_pickP} from {_pool::*}
+        add {_pickP} to {_shuffled::*}
+    set {_dailyCap} to {@daily-free-cap}
+    loop {_shuffled::*}:
+        set {_p} to loop-value
+        if {_p} is not online:
+            continue
+        if emIsPlayerActive({_p}, {@afk-timeout-seconds}) is not true:
+            send action bar "&8[Hộp Quà] Bỏ qua lượt này do bạn đang treo máy (cần hoạt động trong 5p gần nhất)." to {_p}
+            continue
+        set {_uuid} to uuid of {_p}
+        if {_dailyCap} > 0:
+            if ({homqua::daily-count::%{_uuid}%} ? 0) >= {_dailyCap}:
+                send action bar "&8[Hộp Quà] Bạn đã dùng hết %{_dailyCap}%/%{_dailyCap}% lượt miễn phí hôm nay." to {_p}
+                continue
+        if {_dailyCap} > 0:
+            add 1 to {homqua::daily-count::%{_uuid}%}
+        rollMysteryBoxFor({_p})
+
+    set {_carry} to {homqua::pot} ? 0
+    if {_carry} > 0:
+        add {_carry} to {homqua::next_pot}
+    if ({homqua::next_pot} ? 0) > {@pot-cap}:
+        set {homqua::next_pot} to {@pot-cap}
+    homquaSavePot()
+    if {_carry} > 0:
+        if {_carry} is not {_startPot}:
+            emRawBroadcast("{@prefix}&6Quỹ Hộp Quà Cộng Dồn còn lại cho lượt sau: &e&l%emFormatMoney({homqua::next_pot})%$&7!")
+        else:
+            emRawBroadcast("{@prefix}&6Chưa ai mở trúng quà lớn — Quỹ Hộp Quà Cộng Dồn tiếp tục giữ ở mức &e&l%emFormatMoney({homqua::next_pot})%$&7!")
+    delete {homqua::pot}
+    delete {homqua::running}
+
+# 3. HÀM MỞ HỘP THEO TỈ LỆ GIẢM DẦN (1 -> 1,000,000)
+function rollMysteryBoxFor(p: player):
+    rollMysteryBoxInternal({_p}, 0, false)
+
+# Giữ tương thích với cho_wheel.sk (lượt mở miễn phí từ Vòng Quay)
+function openMysteryBoxFor(p: player, isSpecial: boolean):
+    if {_isSpecial} is true:
+        rollMysteryBoxInternal({_p}, 0, false, 5000, false)
+    else:
+        rollMysteryBoxFor({_p})
+
+function rollMysteryBoxInternal(p: player, forcedRoll: number, dryRun: boolean, minimum: number = 0, regularBox: boolean = false):
+    # Nửa phân phối chuẩn |N(0,1)| (CLT: tổng 12 số Uniform(0,1) - 6).
+    # Đỉnh gần mức sàn 100$, giảm mượt theo đường cong chuông. Khi chạm mốc >= 500.000$ (~0.3%) sẽ mở trúng Quà Tối Thượng (1.000.000$ - 10.000.000$ chưa cộng quỹ).
+    if {_forcedRoll} > 0:
+        set {_money} to 1000000
+    else:
+        set {_sum} to 0
+        loop 12 times:
+            add random number between 0 and 1 to {_sum}
+        set {_z} to abs({_sum} - 6)
+        if {_minimum} > 0:
+            set {_z} to {_z} * 1.25
+        set {_ratio} to min(1, {_z} / 3.5)
+        set {_money} to round(100 + (999900 * ({_ratio} ^ 4)))
+        if {_minimum} > 0:
+            set {_money} to max({_minimum}, {_money})
+
+    set {_isGrand} to false
+    if {_money} >= 500000:
+        set {_isGrand} to true
+        # Phân phối lũy thừa bậc 4: tập trung gần 1tr, tỉ lệ giảm dần lên 10tr (chưa cộng quỹ)
+        set {_jpU} to random number between 0 and 1
+        set {_money} to round(1000000 + (9000000 * ({_jpU} ^ 4)))
+
+    set {_baseMoney} to {_money}
+    set {_potBonus} to 0
+    set {_pot} to {homqua::pot} ? 0
+    if {_minimum} > 0:
+        set {_pot} to 0
+    else if {_regularBox} is true:
+        set {_pot} to 0
+
+    if {_isGrand} is true:
+        # ~0.3%: Quà Tối Thượng (1.000.000$ - 10.000.000$ + trích 100% tiền trúng, tối đa 100% Quỹ & trần quỹ 1.000.000$)
+        set {_tier} to "&6&l★ QUÀ TỐI THƯỢNG ★"
+        set {_announce} to 2
+        if {_dryRun} is true:
+            set {_simPot} to {_pot}
+            if {_simPot} <= 0:
+                set {_simPot} to {homqua::next_pot} ? 0
+            set {_potCap} to min({@pot-cap}, {_simPot})
+            set {_potBonus} to min({_potCap}, round({_baseMoney} * 1.0))
+            add {_potBonus} to {_money}
+        else if {_pot} > 0:
+            set {_potCap} to min({@pot-cap}, {_pot})
+            set {_potBonus} to min({_potCap}, round({_baseMoney} * 1.0))
+            subtract {_potBonus} from {homqua::pot}
+            add {_potBonus} to {_money}
+    else if {_money} >= 250000:
+        # ~1.0%: Quà Đặc Biệt (250.000$ - 499.999$ + trích 50% tiền trúng, tối đa 50% Quỹ)
+        set {_tier} to "&c&l✦ QUÀ ĐẶC BIỆT"
+        set {_announce} to 1
+        if {_dryRun} is not true:
+            if {_pot} > 0:
+                set {_potCap} to round({_pot} * 0.5)
+                set {_potBonus} to min({_pot}, min({_potCap}, round({_baseMoney} * 0.5)))
+                subtract {_potBonus} from {homqua::pot}
+                add {_potBonus} to {_money}
+    else if {_money} >= 100000:
+        # ~3.6%: Quà Hạng Nhất (100.000$ - 249.999$ + trích 25% tiền trúng, tối đa 25% Quỹ)
+        set {_tier} to "&d&l✦ QUÀ HẠNG NHẤT"
+        set {_announce} to 1
+        if {_dryRun} is not true:
+            if {_pot} > 0:
+                set {_potCap} to round({_pot} * 0.25)
+                set {_potBonus} to min({_pot}, min({_potCap}, round({_baseMoney} * 0.25)))
+                subtract {_potBonus} from {homqua::pot}
+                add {_potBonus} to {_money}
+    else if {_money} >= 25000:
+        # ~11.5%: Quà Hạng Nhì (25.000$ - 99.999$)
+        set {_tier} to "&b&l✦ QUÀ HẠNG NHÌ"
+        set {_announce} to 1
+    else if {_money} >= 5000:
+        # ~18.9%: Quà Hạng Ba (5.000$ - 24.999$)
+        set {_tier} to "&aQUÀ HẠNG BA"
+        set {_announce} to 0
+    else if {_money} >= 1000:
+        # ~19.1%: Quà Hạng Tư (1.000$ - 4.999$)
+        set {_tier} to "&eQUÀ HẠNG TƯ"
+        set {_announce} to 0
+    else:
+        # ~45.6%: Quà May Mắn (100$ - 999$)
+        set {_tier} to "&7QUÀ MAY MẮN"
+        set {_announce} to 0
+
+    if {_minimum} > 0:
+        set {_tier} to "&6HỘP HOÀNG KIM &7• %{_tier}%"
+    else if {_regularBox} is true:
+        set {_tier} to "&bHỘP THƯỜNG &7• %{_tier}%"
+    set {_newRecord} to false
+    if {_dryRun} is not true:
+        set {_src} to "homqua_free"
+        if {_minimum} > 0:
+            set {_src} to "homqua_golden_box"
+        else if {_regularBox} is true:
+            set {_src} to "homqua_regular_box"
+        emGiveMoney({_p}, {_money}, {_src})
+
+        # Lưu kỷ lục server vào SQLite
+        if {homqua::record::amount} is not set:
+            set {homqua::record::amount} to {_money}
+            set {homqua::record::player} to name of {_p}
+            set {_newRecord} to true
+            homquaSaveRecord()
+        else if {_money} > {homqua::record::amount}:
+            set {homqua::record::amount} to {_money}
+            set {homqua::record::player} to name of {_p}
+            set {_newRecord} to true
+            homquaSaveRecord()
+
+    set {_baseText} to emFormatMoney({_baseMoney})
+    set {_moneyText} to emFormatMoney({_money})
+    set {_potText} to emFormatMoney({_potBonus})
+
+    # Thông báo & âm thanh theo hạng quà
+    if {_announce} is 2:
+        set {_vpool::*} to "CHẤN ĐỘNG SERVER!", "KHO BÁU KHAI MỞ!", "VỠ ÒA QUÀ TỐI THƯỢNG!", "TRÚNG LỚN CỰC ĐỈNH!" and "KỲ TÍCH HỘP QUÀ!"
+        set {_grandHeader} to emPickVariant("mystery_box_grand", {_vpool::*})
+        play sound "ui.toast.challenge_complete" with volume 1 and pitch 1 to all players
+        play sound "entity.firework_rocket.twinkle" with volume 1 and pitch 1.1 to all players
+        send title "&6&l★ NỔ HỘP QUÀ %{_moneyText}%$ ★" with subtitle "&e%{_p}% &7vừa mở trúng Quà Tối Thượng!" to all players for 5 seconds
+        broadcast "&6══════════════════════════════════════════════════"
+        broadcast "&6&l★ %{_grandHeader}% &e%{_p}% &6&lMỞ TRÚNG QUÀ TỐI THƯỢNG! ★"
+        if {_potBonus} > 0:
+            broadcast "&7Phần thưởng: &a&l+%{_moneyText}%$ &e(gốc %{_baseText}%$ + %{_potText}%$ Quỹ Tích Lũy)!"
+        else if {_minimum} > 0:
+            broadcast "&6Hộp Hoàng Kim &7• &a&l+%{_moneyText}%$"
+        else:
+            broadcast "&7Phần thưởng: &a&l+%{_moneyText}%$ &7(phân phối chuẩn)"
+        broadcast "&6══════════════════════════════════════════════════"
+        if {_dryRun} is true:
+            broadcast "&8[TEST] &7Đây là bản test hiệu ứng Quà Tối Thượng của admin (không cộng tiền thật & không đổi quỹ/kỷ lục)."
+    else if {_announce} is 1:
+        play sound "entity.player.levelup" with volume 1 and pitch 1.2 to all players
+        send title "%{_tier}%" with subtitle "&a+%{_moneyText}%$" to {_p} for 3 seconds
+        if {_potBonus} > 0:
+            broadcast "{@prefix}&e%{_p}% &7vừa mở trúng %{_tier}% &7và nhận &a+%{_moneyText}%$ &e(gốc %{_baseText}%$ + %{_potText}%$ Quỹ Tích Lũy)&7!"
+        else:
+            broadcast "{@prefix}&e%{_p}% &7vừa mở trúng %{_tier}% &7và nhận &a+%{_moneyText}%$&7!"
+    else:
+        play sound "entity.experience_orb.pickup" with volume 0.7 and pitch 1.5 to {_p}
+        send action bar "&6&lHỘP QUÀ: %{_tier}% &8| &a+%{_moneyText}%$" to {_p}
+        send "{@prefix}&7Bạn mở trúng %{_tier}% &7và nhận được &a+%{_moneyText}%$&7!" to {_p}
+    if {_newRecord} is true:
+        broadcast "{@prefix}&6&l🏆 KỶ LỤC HỘP QUÀ MỚI! &e%{_p}% &fvừa lập mốc cao nhất server: &a&l%{_moneyText}%$&f!"
+
+# 4. GIAO DIỆN GUI & LỆNH XEM THỜI GIAN, KỶ LỤC, ADMIN QUẢN LÝ
+function openHomQuaGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to {_pane}
+
+    set {_status} to 1 of clock
+    set name of {_status} to "&e&l✦ THỜI GIAN MỞ THƯỞNG ✦"
+    if {homqua::running} is true:
+        set lore of {_status} to "&7Trạng thái: &aĐang đếm ngược mở hộp!" and "&7Chu kỳ: &fMỗi {@interval-minutes} phút thực"
+    else if now < {homqua::next_run}:
+        set {_left} to difference between now and {homqua::next_run}
+        set lore of {_status} to "&7Lượt mở tiếp theo sau: &e%{_left}%" and "&7Chu kỳ: &fMỗi {@interval-minutes} phút thực"
+    else:
+        set lore of {_status} to "&7Lượt mở tiếp theo: &aSắp diễn ra..." and "&7Chu kỳ: &fMỗi {@interval-minutes} phút thực"
+    set slot 2 of {_gui} to {_status}
+
+    set {_rec} to 1 of nether star
+    set name of {_rec} to "&6&l✦ KỶ LỤC SERVER ✦"
+    if {homqua::record::amount} is set:
+        set lore of {_rec} to "&7Người trúng lớn nhất: &e%{homqua::record::player}%" and "&7Số tiền: &a&l%emFormatMoney({homqua::record::amount})%$"
+    else:
+        set lore of {_rec} to "&7Người trúng lớn nhất: &8Chưa có" and "&7Hãy chờ lượt mở tiếp theo!"
+    set slot 4 of {_gui} to {_rec}
+
+    homquaEnsureDayKey()
+    set {_potTotal} to min({@pot-cap}, ({homqua::pot} ? 0) + ({homqua::next_pot} ? 0))
+    set {_usedToday} to {homqua::daily-count::%uuid of {_p}%} ? 0
+    set {_dailyCap} to {@daily-free-cap}
+    set {_capTxt} to "Không giới hạn"
+    if {_dailyCap} > 0:
+        set {_capTxt} to "%{_usedToday}%/%{_dailyCap}% lượt/ngày thực"
+    set slot 6 of {_gui} to 1 of paper named "&b&lQuỹ Cộng Dồn & Thể Lệ" with lore "&7Chu kỳ: &e{@interval-minutes}p thực &8(đếm {@countdown-seconds}s • cần online 5p)", "&7Miễn phí hôm nay: &f%{_capTxt}%", "&7Quỹ: &e&l%emFormatMoney({_potTotal})%$&8/1.000.000$ &7(góp 8%% tiêu / 25%% rèn)" and "&7Tối thiểu: &f{@min-players} người"
+
+    # Bảng 7 hạng quà (Slot 10..16) — phân phối nửa chuẩn |N(0,1)|
+    set slot 10 of {_gui} to 1 of coal named "&7Quà May Mắn" with lore "&7Tiền thưởng: &a100$ - 999$" and "&7Tỉ lệ: &f~45.6%%"
+    set slot 11 of {_gui} to 1 of iron ingot named "&eQuà Hạng Tư" with lore "&7Tiền thưởng: &a1.000$ - 4.999$" and "&7Tỉ lệ: &f~19.1%%"
+    set slot 12 of {_gui} to 1 of gold ingot named "&aQuà Hạng Ba" with lore "&7Tiền thưởng: &a5.000$ - 24.999$" and "&7Tỉ lệ: &f~18.9%%"
+    set slot 13 of {_gui} to 1 of diamond named "&b&l✦ Quà Hạng Nhì" with lore "&7Tiền thưởng: &a25.000$ - 99.999$" and "&7Tỉ lệ: &f~11.5%%"
+    set slot 14 of {_gui} to 1 of emerald named "&d&l✦ Quà Hạng Nhất" with lore "&7Tiền: &a100.000$ - 249.999$" and "&7Tỉ lệ: &f~3.6%% &8| +25%% Quỹ (max 25%%)"
+    set slot 15 of {_gui} to 1 of amethyst shard named "&c&l✦ Quà Đặc Biệt" with lore "&7Tiền: &a250.000$ - 499.999$" and "&7Tỉ lệ: &f~1.0%% &8| +50%% Quỹ (max 50%%)"
+    set slot 16 of {_gui} to 1 of enchanted golden apple named "&6&l★ QUÀ TỐI THƯỢNG ★" with lore "&7Tiền: &a&l1.000.000$ - 10.000.000$" and "&7Tỉ lệ: &e~0.3%% &8| +100%% Quỹ (max 1tr)"
+
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 22 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set {_isAdmin} to false
+    if {_p} has permission "homqua.admin":
+        set {_isAdmin} to true
+    else if {_p} has permission "eventmanager.admin":
+        set {_isAdmin} to true
+    if {_isAdmin} is true:
+        set slot 24 of {_gui} to 1 of lime wool named "&a&l[Admin] Mở Ngay" with lore "&7Chạy lượt mở hộp ngay lập tức"
+        set slot 25 of {_gui} to 1 of redstone block named "&c&l[Admin] Xóa Kỷ Lục" with lore "&7Đặt lại kỷ lục hộp quà server"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 22:
+            openHomQuaGUI(player)
+        else if {_s} is 24:
+            set {_ok} to false
+            if player has permission "homqua.admin":
+                set {_ok} to true
+            else if player has permission "eventmanager.admin":
+                set {_ok} to true
+            if {_ok} is true:
+                close inventory of player
+                startMysteryBoxEvent()
+        else if {_s} is 25:
+            set {_ok} to false
+            if player has permission "homqua.admin":
+                set {_ok} to true
+            else if player has permission "eventmanager.admin":
+                set {_ok} to true
+            if {_ok} is true:
+                delete {homqua::record::*}
+                homquaSaveRecord()
+                send "{@prefix}&aĐã đặt lại kỷ lục hộp quà của server." to player
+                openHomQuaGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+command /homqua [<text>] [<player>]:
+    aliases: /hopqua, /xoso, /mysterybox
+    trigger:
+        if arg-1 is not set:
+            if sender is a player:
+                openHomQuaGUI(player)
+                stop
+            send "&8&m----------------------------------------"
+            send "&6&l✦ SỰ KIỆN HỘP QUÀ BÍ ẨN ✦"
+            if {homqua::running} is true:
+                send "&7Trạng thái: &aĐang mở thưởng!"
+            else if now < {homqua::next_run}:
+                set {_left} to difference between now and {homqua::next_run}
+                send "&7Lượt mở tiếp theo sau: &e%{_left}%"
+            else:
+                send "&7Lượt mở tiếp theo: &aSắp diễn ra..."
+
+            if {homqua::record::amount} is set:
+                send "&7Kỷ lục lớn nhất: &e%{homqua::record::player}% &7(&a%emFormatMoney({homqua::record::amount})%$&7)"
+            else:
+                send "&7Kỷ lục lớn nhất: &8Chưa có"
+            send "&8&m----------------------------------------"
+        else if arg-1 is "start" or "now":
+            if sender does not have permission "homqua.admin":
+                if sender does not have permission "eventmanager.admin":
+                    send "{@prefix}&cBạn không có quyền sử dụng lệnh này!"
+                    stop
+            startMysteryBoxEvent()
+        else if arg-1 is "testjackpot" or "testgrand" or "test":
+            if sender does not have permission "homqua.admin":
+                if sender does not have permission "eventmanager.admin":
+                    send "{@prefix}&cBạn không có quyền sử dụng lệnh này!"
+                    stop
+            set {_target} to arg-2
+            if {_target} is not set:
+                if sender is a player:
+                    set {_target} to player
+                else:
+                    send "{@prefix}&cTừ console hãy dùng: /homqua test <người chơi>"
+                    stop
+            rollMysteryBoxInternal({_target}, 1, true)
+        else if arg-1 is "resetrecord":
+            if sender does not have permission "homqua.admin":
+                if sender does not have permission "eventmanager.admin":
+                    send "{@prefix}&cBạn không có quyền sử dụng lệnh này!"
+                    stop
+            delete {homqua::record::*}
+            homquaSaveRecord()
+            send "{@prefix}&aĐã đặt lại kỷ lục hộp quà của server."
+        else:
+            send "{@prefix}&eSử dụng: &a/homqua &7(mở menu) | &e/homqua start &7| &b/homqua test [người chơi] &7| &c/homqua resetrecord"

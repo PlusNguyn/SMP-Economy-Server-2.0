@@ -1,0 +1,65 @@
+# ============================================================
+# SỰ KIỆN KHAI KHOÁNG (03_events/event_mining.sk)
+# Đào quặng tự nhiên + buff Mùa Thu (+25% rơi thêm quặng)
+# Cộng tiền trực tiếp vào tài khoản (không còn item phẩm chất)
+# ============================================================
+
+function oreBaseCash(b: block) :: number:
+    set {_bt} to type of {_b}
+    if {_bt} is coal ore or deepslate coal ore:
+        return 45
+    if {_bt} is copper ore or deepslate copper ore:
+        return 55
+    if {_bt} is iron ore or deepslate iron ore:
+        return 90
+    if {_bt} is lapis ore or deepslate lapis ore or redstone ore or deepslate redstone ore or nether quartz ore:
+        return 110
+    if {_bt} is gold ore or deepslate gold ore or nether gold ore:
+        return 160
+    if {_bt} is diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore:
+        return 420
+    if {_bt} is ancient debris:
+        return 1400
+    return 0
+
+on break with priority high:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_cash} to oreBaseCash(event-block)
+    if {_cash} <= 0:
+        stop
+    set {_loc} to location of event-block
+    if {em::placed::%{_loc}%} is true:
+        delete {em::placed::%{_loc}%}
+        stop
+    if level of silk touch of player's tool > 0:
+        stop
+    # Mùa Thu: tăng tỷ lệ rơi quặng thêm
+    set {_oreChance} to fourSeasonOreBonusChance()
+    if {_oreChance} > 0:
+        chance of {_oreChance}%:
+            loop drops of event-block using player's tool:
+                drop loop-value at {_loc}
+            send action bar "&6[Mùa Thu] &aRơi thêm khoáng sản!" to player
+    # Bỏ hẳn item phẩm chất → cộng tiền thưởng trực tiếp
+    set {_mult} to 1.0
+    if {em::active} is "MINING":
+        set {_mult} to 2.2
+    set {_luckBonus} to lvGetLuckBonus(player) * charmGetLuckMultiplier(player)
+    set {_rareRoll} to random number between 0 and 100
+    set {_bonusMoney} to 0
+    if {_rareRoll} <= (0.6 * {_mult} * {_luckBonus}):
+        set {_bonusMoney} to round({_cash} * 12)
+        broadcast "&6[Khai Khoáng] &e%player% &fđào trúng mạch quặng cực hiếm và nhận trực tiếp &a+%emFormatMoney({_bonusMoney})%$&f!"
+        play sound "ui.toast.challenge_complete" with volume 0.8 and pitch 1.3 to player
+    else if {_rareRoll} <= (5.5 * {_mult} * {_luckBonus}):
+        set {_bonusMoney} to round({_cash} * 4)
+        send action bar "&e✦ Mạch quặng quý! &a+%emFormatMoney({_bonusMoney})%$" to player
+        play sound "entity.experience_orb.pickup" with volume 0.8 and pitch 1.3 to player
+    else if {em::active} is "MINING":
+        set {_bonusMoney} to round({_cash} * 1.2)
+        send action bar "&7[Khai Khoáng] &a+%emFormatMoney({_bonusMoney})%$" to player
+    if {_bonusMoney} > 0:
+        emGiveMoney(player, {_bonusMoney}, "mining_direct")

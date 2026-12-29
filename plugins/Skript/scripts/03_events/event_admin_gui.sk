@@ -1,0 +1,157 @@
+# ============================================================
+# QUẢN TRỊ SỰ KIỆN ADMIN (03_events/event_admin_gui.sk)
+# Lệnh: /eventmanager (/event) status | gui | start | stop | setday | eco
+# ============================================================
+
+options:
+    em-gui-title: &4&l✦ QUẢN TRỊ SỰ KIỆN (ADMIN) ✦
+
+function openEventManagerAdminGUI(p: player):
+    set {_gui} to chest inventory with 4 rows named "{@em-gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+    set {_pha} to mod({em::day}, 8)
+    set slot 4 of {_gui} to 1 of clock named "&e&lTRẠNG THÁI EVENT" with lore "&7Ngày: &f%{em::day}% &8| &7Pha: &a%{_pha}%/7", "&7Active: &f%{em::active}%" and "&7EvA: &e%{em::cycle-evA}% &7| EvB: &e%{em::cycle-evB}%"
+    set slot 6 of {_gui} to 1 of redstone block named "&c&lDừng Sự Kiện"
+    set slot 9 of {_gui} to 1 of wheat named "&aBật: Bội Thu (2 ngày)"
+    set slot 10 of {_gui} to 1 of iron pickaxe named "&7Bật: Khai Khoáng (2 ngày)"
+    set slot 11 of {_gui} to 1 of fishing rod named "&bBật: Câu Cá (2 ngày)"
+    set slot 12 of {_gui} to 1 of iron sword named "&cBật: Đánh Quái (2 ngày)"
+    set slot 13 of {_gui} to 1 of emerald named "&2Bật: Trading (2 ngày)"
+    set slot 14 of {_gui} to 1 of brewing stand named "&dBật: Alchemy (2 ngày)"
+    set slot 15 of {_gui} to 1 of golden pickaxe named "&eBật: Kiến Thiết (1 ngày)"
+    set slot 16 of {_gui} to 1 of bow named "&6Bật: Truy Nã (1 ngày)"
+    set slot 17 of {_gui} to 1 of wither skeleton skull named "&4Bật: Boss Đêm"
+    set slot 18 of {_gui} to 1 of glowstone dust named "&bBật: Trăng Tròn"
+    set slot 22 of {_gui} to 1 of gold ingot named "&6&lTrạng Thái Chứng Khoán (/ck admin)" with lore "&7Xem trạng thái 6 mã, pha & lịch mở sàn"
+    set slot 24 of {_gui} to 1 of emerald named "&a&lQuản Trị Dòng Tiền (/ecoadmin)" with lore "&7Xem IN/OUT, lãi/lỗ & chỉnh hệ số giá/thưởng"
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 31 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@em-gui-title}":
+            close inventory of loop-player
+
+on inventory click:
+    if name of player's current inventory is "{@em-gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        if player does not have permission "eventmanager.admin":
+            close inventory of player
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 6:
+            emEnd()
+            openEventManagerAdminGUI(player)
+        else if {_s} is 9:
+            emBegin("HARVEST", 2)
+        else if {_s} is 10:
+            emBegin("MINING", 2)
+        else if {_s} is 11:
+            emBegin("FISHING", 2)
+        else if {_s} is 12:
+            emBegin("COMBAT", 2)
+        else if {_s} is 13:
+            emBegin("TRADING", 2)
+        else if {_s} is 14:
+            emBegin("ALCHEMY", 2)
+        else if {_s} is 15:
+            emBegin("BUILDERS_DAY", 1)
+        else if {_s} is 16:
+            emBegin("BOUNTY", 1)
+        else if {_s} is 17:
+            emBegin("NEW_MOON", 1)
+        else if {_s} is 18:
+            emBegin("FULL_MOON", 1)
+        else if {_s} is 22:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/chungkhoan admin status"
+        else if {_s} is 24:
+            close inventory of player
+            wait 1 tick
+            openEcoAdminGUI(player)
+        else if {_s} is 27:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 31:
+            openEventManagerAdminGUI(player)
+        else if {_s} is 35:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@em-gui-title}":
+        cancel event
+
+command /eventmanager [<text>] [<text>] [<text>]:
+    aliases: /event
+    permission: eventmanager.admin
+    trigger:
+        set {_act} to arg-1 ? "status"
+        if {_act} is "gui":
+            if sender is a player:
+                openEventManagerAdminGUI(player)
+            stop
+        if {_act} is "status":
+            set {_pha} to mod({em::day}, 8)
+            send "&6--- EventManager (Chu kỳ 8 ngày) ---"
+            send "&eNgày: &f%{em::day}% &e| Pha: &f%{_pha}%/7 &7(%getCyclePhaName({_pha})%)"
+            send "&eActive: &f%{em::active}% &7(%emActiveEventName()%) &e| EvA: &f%{em::cycle-evA}% &e| EvB: &f%{em::cycle-evB}%"
+            send "&eMùa: %fourSeasonColor()%%fourSeasonName()% &e| Sàn CK mở: &f%ckIsMarketOpen()%"
+            stop
+        if {_act} is "stop":
+            emEnd()
+            send "&aĐã dừng sự kiện hiện tại."
+            stop
+        if {_act} is "setday":
+            set {_d} to arg-2 parsed as number
+            if {_d} is not set:
+                send "&e/eventmanager setday <ngày>"
+                stop
+            set {em::day} to floor(max(0, {_d}))
+            delete {em::daily-used::*}
+            delete {em::moon-seen::*}
+            delete {em::cycle-id}
+            emEnsureCyclePlan()
+            emSaveDayState()
+            send "&aĐã đặt ngày = %{em::day}% (Pha %mod({em::day}, 8)%)."
+            stop
+        if {_act} is "start":
+            set {_t} to arg-2 in upper case
+            if {_t} is "HARVEST" or "MINING" or "FISHING" or "COMBAT" or "TRADING" or "ALCHEMY":
+                emBegin({_t}, 2)
+                send "&aĐã bật %{_t}% (2 ngày)."
+            else if {_t} is "BUILDERS_DAY" or "KIENTHIET":
+                emBegin("BUILDERS_DAY", 1)
+                send "&aĐã bật Kiến Thiết."
+            else if {_t} is "BOUNTY" or "TRUYNA":
+                emBegin("BOUNTY", 1)
+                send "&aĐã bật Truy Nã."
+            else if {_t} is "NEW_MOON" or "BOSS":
+                emBegin("NEW_MOON", 1)
+                send "&aĐã bật Boss Đêm."
+            else if {_t} is "FULL_MOON":
+                emBegin("FULL_MOON", 1)
+                send "&aĐã bật Trăng Tròn."
+            else:
+                send "&e/eventmanager start <harvest|mining|fishing|combat|trading|alchemy|builders_day|bounty|new_moon|full_moon>"
+            stop
+        if {_act} is "eco":
+            if arg-2 is "reset":
+                delete {em::eco-in::*}
+                delete {em::eco-out::*}
+                send "&aĐã reset thống kê dòng tiền phiên này."
+                stop
+            send "&6--- Dòng Tiền Phiên Này ---"
+            loop {em::eco-in::*}:
+                send "&a+ IN &f%loop-index%: &e%emFormatMoney(loop-value)%$"
+            loop {em::eco-out::*}:
+                send "&c- OUT &f%loop-index%: &e%emFormatMoney(loop-value)%$"
+            stop
+        send "&e/eventmanager status | gui | start <loại> | stop | setday <số> | eco [reset]"

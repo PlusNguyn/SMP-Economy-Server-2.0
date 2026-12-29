@@ -1,0 +1,159 @@
+# ============================================================
+# SỰ KIỆN TRUY NÃ (03_events/event_bounty.sk)
+# Treo thưởng mục tiêu quái vật & Top 1 — lệnh /truyna (/bounty)
+# ============================================================
+
+options:
+    bounty-gui-title: &6&l✦ BẢNG TRUY NÃ TREO THƯỞNG ✦
+    bounty-top1-money: 25000
+    bounty-participant-money: 5000
+    bounty-dim-1: 20
+    bounty-dim-2: 40
+    bounty-dim-3: 60
+
+function bountyTargetName(id: text) :: text:
+    if {_id} is "zombie":
+        return "Zombie"
+    if {_id} is "skeleton":
+        return "Skeleton"
+    if {_id} is "spider":
+        return "Spider"
+    if {_id} is "creeper":
+        return "Creeper"
+    if {_id} is "pillager":
+        return "Pillager"
+    return "Enderman"
+
+function bountyTargetReward(id: text) :: number:
+    if {_id} is "zombie" or "spider":
+        return 220
+    if {_id} is "skeleton":
+        return 280
+    if {_id} is "creeper":
+        return 340
+    if {_id} is "pillager":
+        return 450
+    return 560
+
+function startBountyEvent():
+    delete {bounty::kills::*}
+    delete {bounty::names::*}
+    set {_pool::*} to "zombie", "skeleton", "spider", "creeper", "pillager" and "enderman"
+    set {_pick} to a random element out of {_pool::*}
+    set {bounty::target-id} to {_pick}
+    set {bounty::target-name} to bountyTargetName({_pick})
+    set {bounty::kill-reward} to bountyTargetReward({_pick})
+    set {bounty::active} to true
+    set {_name} to emActiveEventName()
+    broadcast "&6══════════════════════════════════════════════════"
+    broadcast "&e&l⚔ %{_name}% &7(Truy Nã) &e&l⚔"
+    broadcast "&fMục tiêu: &c%{bounty::target-name}% &7(+%emFormatMoney({bounty::kill-reward})%$/con)"
+    broadcast "&eThưởng dẫn đầu: &6%emFormatMoney({@bounty-top1-money})%$"
+    broadcast "&6══════════════════════════════════════════════════"
+    send title "&6&l%{_name}%" with subtitle "&eTruy Nã • Mục tiêu: &c%{bounty::target-name}%" to all players for 4 seconds
+
+function endBountyEvent():
+    if {bounty::active} is not true:
+        stop
+    set {_bestUuid} to ""
+    set {_bestKills} to 0
+    loop {bounty::kills::*}:
+        if loop-value > {_bestKills}:
+            set {_bestKills} to loop-value
+            set {_bestUuid} to loop-index
+    if {_bestUuid} is not "":
+        set {_topP} to {_bestUuid} parsed as offline player
+        emGiveMoney({_topP}, {@bounty-top1-money}, "bounty_top1")
+        broadcast "&6[Truy Nã] &e%{bounty::names::%{_bestUuid}%}% &fđứng đầu với &c%{_bestKills}% &fhạ gục và nhận &a%emFormatMoney({@bounty-top1-money})%$&f!"
+    loop {bounty::kills::*}:
+        if loop-index is not {_bestUuid}:
+            if loop-value >= 5:
+                set {_pp} to loop-index parsed as offline player
+                emGiveMoney({_pp}, {@bounty-participant-money}, "bounty_part")
+    delete {bounty::active}
+    delete {bounty::target-id}
+    delete {bounty::target-name}
+    delete {bounty::kills::*}
+    delete {bounty::names::*}
+
+on death:
+    if {em::active} is not "BOUNTY":
+        stop
+    if {bounty::active} is not true:
+        stop
+    set {_t} to {bounty::target-id}
+    set {_match} to false
+    if {_t} is "zombie":
+        if victim is a zombie:
+            set {_match} to true
+    else if {_t} is "skeleton":
+        if victim is a skeleton:
+            set {_match} to true
+    else if {_t} is "spider":
+        if victim is a spider:
+            set {_match} to true
+    else if {_t} is "creeper":
+        if victim is a creeper:
+            set {_match} to true
+    else if {_t} is "pillager":
+        if victim is a pillager:
+            set {_match} to true
+    else if {_t} is "enderman":
+        if victim is an enderman:
+            set {_match} to true
+    if {_match} is false:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    set {_uuid} to uuid of {_killer}
+    add 1 to {bounty::kills::%{_uuid}%}
+    set {bounty::names::%{_uuid}%} to name of {_killer}
+    set {_k} to {bounty::kills::%{_uuid}%}
+    set {_mult} to 1.0
+    if {_k} > {@bounty-dim-3}:
+        set {_mult} to 0
+    else if {_k} > {@bounty-dim-2}:
+        set {_mult} to 0.25
+    else if {_k} > {@bounty-dim-1}:
+        set {_mult} to 0.5
+    set {_pay} to round({bounty::kill-reward} * {_mult})
+    if {_pay} > 0:
+        emGiveMoney({_killer}, {_pay}, "bounty_kill")
+        send action bar "&6[Truy Nã] &f%{_k}% hạ gục &7| &a+%emFormatMoney({_pay})%$" to {_killer}
+
+command /truyna:
+    aliases: /bounty
+    trigger:
+        if sender is not a player:
+            send "&6[Truy Nã] Active: %{bounty::active} ? false% | Target: %{bounty::target-name} ? "-"%"
+            stop
+        set {_gui} to chest inventory with 3 rows named "{@bounty-gui-title}"
+        loop integers from 0 to 26:
+            set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+        if {bounty::active} is true:
+            set {_myKills} to {bounty::kills::%uuid of player%} ? 0
+            set slot 13 of {_gui} to 1 of bow named "&6&lMục Tiêu: &c%{bounty::target-name}%" with lore "&7Thưởng gốc: &a%emFormatMoney({bounty::kill-reward})%$/con", "&7Số hạ gục của bạn: &e%{_myKills}%" and "&7Thưởng Top 1: &6%emFormatMoney({@bounty-top1-money})%$"
+        else:
+            set slot 13 of {_gui} to 1 of clock named "&7Hiện chưa có sự kiện Truy Nã"
+        set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+        set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+        open {_gui} to player
+
+on inventory click:
+    if name of player's current inventory is "{@bounty-gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        if index of event-slot is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if index of event-slot is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@bounty-gui-title}":
+        cancel event

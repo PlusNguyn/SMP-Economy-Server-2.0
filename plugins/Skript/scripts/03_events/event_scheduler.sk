@@ -1,0 +1,225 @@
+# ============================================================
+# ĐIỀU PHỐI SỰ KIỆN CHU KỲ 8 NGÀY (03_events/event_scheduler.sk)
+# - Ngày 0 (Pha 0): Nghỉ / Khởi động chu kỳ (đêm: Trăng Tròn — Hồi phục!)
+# - Ngày 1–2 (Pha 1–2): Sự kiện chính A (2 ngày chơi) — trọng số theo mùa
+# - Ngày 3 (Pha 3): Ngày nghỉ
+# - Ngày 4–5 (Pha 4–5): Sự kiện chính B (2 ngày chơi) — khác A
+#   (Đêm Pha 4: Trăng Non / Boss Đêm — gộp thưởng Thần tài!)
+# - Ngày 6 (Pha 6): Sự kiện phụ 1 ngày (xoay vòng Kiến thiết / Truy nã)
+# - Ngày 7 (Pha 7): Ngày cuối chu kỳ (Sàn CK mở ngày 4–8/8, Pha 3–7)
+# ============================================================
+
+function emLoadDayState():
+    set {em::day} to floor(max(0, dbGetNum("em", "day", 0)))
+    set {em::empty-step} to dbGetNum("em", "empty_step", 1)
+    set {em::cycle-id} to dbGetNum("em", "cycle_id", floor({em::day} / 8))
+    set {em::cycle-evA} to dbGet("em", "cycle_evA", "")
+    set {em::cycle-evB} to dbGet("em", "cycle_evB", "")
+
+function emSaveDayState():
+    dbSetNum("em", "day", {em::day})
+    dbSetNum("em", "empty_step", {em::empty-step})
+    dbSetNum("em", "cycle_id", {em::cycle-id})
+    dbSet("em", "cycle_evA", {em::cycle-evA} ? "")
+    dbSet("em", "cycle_evB", {em::cycle-evB} ? "")
+
+function getCyclePhaName(pha: number) :: text:
+    if {_pha} is 0:
+        return "Nghỉ / Khởi động chu kỳ (Đêm: Trăng Tròn)"
+    if {_pha} is 1:
+        return "Sự kiện chính A (Ngày 1/2)"
+    if {_pha} is 2:
+        return "Sự kiện chính A (Ngày 2/2)"
+    if {_pha} is 3:
+        return "Ngày Nghỉ"
+    if {_pha} is 4:
+        return "Sự kiện chính B (Ngày 1/2 • Đêm: Boss Đêm)"
+    if {_pha} is 5:
+        return "Sự kiện chính B (Ngày 2/2)"
+    if {_pha} is 6:
+        return "Sự kiện phụ (Kiến Thiết / Truy Nã)"
+    if {_pha} is 7:
+        return "Cuối chu kỳ (Sàn CK mở ngày 4–8/8)"
+    return "Không xác định"
+
+function emEnsureCyclePlan():
+    set {_curCycle} to floor(max(0, {em::day} ? 0) / 8)
+    if {em::cycle-id} is not {_curCycle}:
+        set {em::cycle-id} to {_curCycle}
+        set {_evA} to fourSeasonPickMainEvent("")
+        set {_evB} to fourSeasonPickMainEvent({_evA})
+        set {em::cycle-evA} to {_evA}
+        set {em::cycle-evB} to {_evB}
+        emSaveDayState()
+    else if {em::cycle-evA} is not set:
+        set {_evA} to fourSeasonPickMainEvent("")
+        set {_evB} to fourSeasonPickMainEvent({_evA})
+        set {em::cycle-evA} to {_evA}
+        set {em::cycle-evB} to {_evB}
+        emSaveDayState()
+    else if {em::cycle-evA} is "":
+        set {_evA} to fourSeasonPickMainEvent("")
+        set {_evB} to fourSeasonPickMainEvent({_evA})
+        set {em::cycle-evA} to {_evA}
+        set {em::cycle-evB} to {_evB}
+        emSaveDayState()
+
+function emEnd():
+    set {_old} to {em::active} ? "NONE"
+    set {_oldName} to {em::display-name} ? emEventDisplayName({_old})
+    set {em::active} to "NONE"
+    if {_old} is "NEW_MOON":
+        cleanupNightBoss()
+        delete boss bar with id "survival_events:moon"
+    else if {_old} is "BUILDERS_DAY":
+        endBuildersDayEvent()
+    else if {_old} is "BOUNTY":
+        endBountyEvent()
+    else if {_old} is "HARVEST" or "MINING" or "FISHING" or "COMBAT" or "TRADING" or "ALCHEMY":
+        endActivityEvent({_old})
+    if {_old} is not "NONE":
+        broadcast "&8[&6Sự Kiện&8] &7Sự kiện &e%{_oldName}% &7đã kết thúc."
+    delete {em::start-day}
+    delete {em::display-name}
+    delete {em::night-event}
+
+function emBegin(t: text, durDays: number = 1):
+    if {em::active} is not "NONE":
+        emEnd()
+    set {em::active} to {_t}
+    set {em::start-day} to {em::day}
+    set {em::end-day} to {em::day} + max(1, {_durDays}) - 1
+    set {em::display-name} to emPickEventName({_t})
+    if {_t} is "FULL_MOON":
+        broadcast "&b══════════════════════════════════════════════════"
+        broadcast "&b&l✦ %{em::display-name}% ✦"
+        broadcast "&fToàn bộ người chơi nhận &aHồi Phục I &fvà &eKháng Cự I &ftrong đêm nay!"
+        broadcast "&b══════════════════════════════════════════════════"
+        send title "&b&l%{em::display-name}%" with subtitle "&fTrăng Tròn • Hồi Phục I & Kháng Cự I suốt đêm!" to all players for 4 seconds
+        play sound "block.beacon.activate" with volume 0.9 and pitch 1.2 to all players
+    else if {_t} is "NEW_MOON":
+        set {em::night-event} to "NEW_MOON"
+        broadcast "&4══════════════════════════════════════════════════"
+        broadcast "&4&l☠ %{em::display-name}% ☠"
+        broadcast "&fBoss Đêm mang quỹ thưởng lớn (đã gộp Thần Tài) & tự cân bằng theo số người online!"
+        broadcast "&4══════════════════════════════════════════════════"
+        send title "&4&l%{em::display-name}%" with subtitle "&fBoss Đêm • Hạ gục trước bình minh!" to all players for 4 seconds
+        play sound "entity.wither.spawn" with volume 0.8 and pitch 0.7 to all players
+        execute console command "minecraft:bossbar add survival_events:moon {text:""☠ Đếm ngược đến bình minh ☠"",color:""red""}"
+        execute console command "minecraft:bossbar set survival_events:moon color red"
+        execute console command "minecraft:bossbar set survival_events:moon max 11000"
+        execute console command "minecraft:bossbar set survival_events:moon players @a"
+        execute console command "minecraft:bossbar set survival_events:moon value 11000"
+        delete {em::moonbar-step}
+        spawnNightBoss(emWorld())
+    else if {_t} is "BUILDERS_DAY":
+        startBuildersDayEvent()
+    else if {_t} is "BOUNTY":
+        startBountyEvent()
+    else if {_t} is "HARVEST" or "MINING" or "FISHING" or "COMBAT" or "TRADING" or "ALCHEMY":
+        startActivityEvent({_t}, {_durDays})
+
+function emRunDailySchedule():
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    if number of all players in {_w} is 0:
+        stop
+    emEnsureCyclePlan()
+    set {_pha} to mod({em::day}, 8)
+    # Kiểm tra kết thúc sự kiện ban ngày khi qua ngày kết thúc
+    if {em::active} is not "NONE":
+        if {em::active} is not "FULL_MOON":
+            if {em::active} is not "NEW_MOON":
+                if {em::day} > ({em::end-day} ? {em::start-day}):
+                    emEnd()
+    # Sàn Chứng Khoán (stock_market.sk) tự quản lý lịch ngày 4–8/8 (Pha 3–7, 06:00–18:00)
+
+    if {em::daily-used::%{em::day}%} is true:
+        stop
+    if {em::active} is not "NONE":
+        stop
+    set {em::daily-used::%{em::day}%} to true
+    if {_pha} is 1:
+        # Sự kiện chính A: kéo dài 2 ngày (Pha 1 & Pha 2)
+        emBegin({em::cycle-evA}, 2)
+    else if {_pha} is 4:
+        # Sự kiện chính B: kéo dài 2 ngày (Pha 4 & Pha 5)
+        emBegin({em::cycle-evB}, 2)
+    else if {_pha} is 6:
+        # Xoay vòng Kiến Thiết và Truy Nã
+        if {em::empty-step} is 2:
+            set {em::empty-step} to 1
+            emBegin("BUILDERS_DAY", 1)
+        else:
+            set {em::empty-step} to 2
+            emBegin("BOUNTY", 1)
+        emSaveDayState()
+
+on load:
+    emLoadDayState()
+    set {em::active} to "NONE"
+    set {_w} to emWorld()
+    if {_w} is set:
+        set {em::phase} to emPhaseFromTime(time in {_w})
+    emEnsureCyclePlan()
+    send "&a[EventManager] Đã nạp chu kỳ 8 ngày (SQLite). Ngày: %{em::day}% | Pha: %mod({em::day}, 8)%." to console
+
+on unload:
+    set {em::active} to "NONE"
+    delete boss bar with id "survival_events:moon"
+
+every 1 second:
+    set {_w} to emWorld()
+    if {_w} is not set:
+        stop
+    set {_time} to time in {_w}
+    set {_phase} to emPhaseFromTime({_time})
+    if {em::phase} is not set:
+        set {em::phase} to {_phase}
+    if {em::phase} is not {_phase}:
+        set {em::phase} to {_phase}
+        if {_phase} is "DAY":
+            add 1 to {em::day}
+            emSaveDayState()
+            bhOnNewGameDay()
+    # Kết thúc sự kiện đêm khi bình minh
+    if {em::active} is "FULL_MOON" or "NEW_MOON":
+        if {_phase} is "DAY":
+            emEnd()
+    # Kích hoạt Trăng Tròn (Pha 0) hoặc Boss Đêm (Pha 4) vào ban đêm
+    if {_phase} is "NIGHT":
+        set {_pha} to mod({em::day}, 8)
+        if {em::moon-seen::%{em::day}%} is not true:
+            if {_pha} is 0:
+                set {em::moon-seen::%{em::day}%} to true
+                # Tạm chạy hồi phục trăng tròn
+                emBegin("FULL_MOON", 1)
+            else if {_pha} is 4:
+                set {em::moon-seen::%{em::day}%} to true
+                emBegin("NEW_MOON", 1)
+    if {_phase} is "DAY":
+        emRunDailySchedule()
+    # Hiệu ứng duy trì
+    if {em::active} is "FULL_MOON":
+        apply regeneration 1 to all players in {_w} for 5 seconds
+        apply resistance 1 to all players in {_w} for 5 seconds
+    else if {em::active} is "BUILDERS_DAY":
+        apply haste 1 to all players in {_w} for 5 seconds
+        apply speed 1 to all players in {_w} for 5 seconds
+    if {em::active} is "NEW_MOON":
+        set {_ticks} to emTimeToTicks({_time})
+        set {_remaining} to min(11000, max(0, 24000 - {_ticks}))
+        set {_barStep} to floor({_remaining} / 100)
+        if {em::moonbar-step} is not {_barStep}:
+            set {em::moonbar-step} to {_barStep}
+            execute console command "minecraft:bossbar set survival_events:moon value %{_remaining}%"
+        if emNightBossAlive() is false:
+            delete boss bar with id "survival_events:moon"
+
+on bed enter:
+    if {em::active} is "NEW_MOON":
+        if world of player is emWorld():
+            if emNightBossAlive() is true:
+                cancel event
+                send "&cBoss Đêm vẫn đang sống! Hãy hạ gục trước khi đi ngủ." to player

@@ -1,0 +1,2024 @@
+# ==========================================
+# SÀN CHỨNG KHOÁN (07_boss_market_sell/stock_market.sk)
+# Copy nguyên cơ chế từ chungkhoan.sk (6 mã: GO, THEP, DAQUY, VAILUA, THUCPHAM, THUOC)
+# Đã đổi DALUA (Da Lụa) -> VAILUA (Vải Lụa)
+#   - 1 phiên = 1 ngày trong game (đồng bộ trực tiếp với {em::day})
+#   - Lịch mở cửa: Ngày 4–8/8 mỗi mùa (Pha 3–7), nghỉ đầu mùa (Pha 0–2: ngày 1–3/8)
+#   - Giờ giao dịch: Rạng sáng (06:00) → hoàng hôn (18:00) | Nhịp giá: 90s (~6–7 nhịp/phiên)
+#   - Giờ nghỉ phiên (18:00 → 06:00): Khóa mua/bán, công bố Đại Gia & Phá Gia Chi Tử
+#   - Cuối ngày 8/8 (đóng cửa Pha 7): Tự động tất toán (miễn thuế), broadcast vinh danh & reset giá về gốc
+#   - Chống farm: Cú sốc giá tức thì khi ra Tin Nóng, Tin Đồn đúng/sai (1–2 nhịp), khóa bán T+1, hạn mức mua/phiên, phí mua 1% + thuế bán 2%
+#   - An toàn tài sản: Quỹ Bảo Hiểm Sàn (Escrow) + /ck nhantien, nhật ký chungkhoan.log
+# ==========================================
+
+options:
+    prefix: &8[&6&lCHỨNG KHOÁN&8] &r
+    gui-title: &6&l✦ &e&lSÀN CHỨNG KHOÁN &6&l✦
+    tick-seconds: 90                 # Nhịp cập nhật giá (90 giây thực ≈ 6–7 nhịp trong giờ mở cửa)
+    session-band-pct: 20             # Biên độ Trần / Sàn mỗi phiên (±20% so với giá mở phiên)
+    buy-tax-pct: 1                   # Phí giao dịch khi mua (%) — chống lướt sóng chênh lệch 0
+    sell-tax-pct: 2                  # Thuế giao dịch khi bán (%)
+    max-shares-per-stock: 1500       # Giới hạn cổ phần nắm giữ tối đa mỗi mã / người chơi
+    session-buy-cap-per-stock: 1000  # Hạn mức mua tối đa mỗi mã / người chơi / phiên
+    sell-cooldown-seconds: 90        # Thời gian tham chiếu 1 nhịp (khóa bán T+1 bắt buộc chờ qua 1 nhịp giá)
+    market-open-tick: 0              # 06:00 rạng sáng (theo emTimeToTicks)
+    market-close-tick: 12000         # 18:00 hoàng hôn (12000..23999 là giờ nghỉ & tổng kết phiên)
+    open-start-pha: 3                # Ngày thứ 4/8 (Pha 3) bắt đầu mở sàn
+    open-end-pha: 7                  # Ngày thứ 8/8 (Pha 7) đóng sàn & tất toán
+    active-days-per-season: 5        # Tổng 5 ngày giao dịch (ngày 4–8/8)
+    news-chance-session: 40          # Tỉ lệ ra tin nóng khi mở phiên mới (%)
+    news-chance-tick: 11             # Tỉ lệ ra tin bất ngờ mỗi nhịp nếu chưa có tin (%)
+    rumor-chance-session: 35         # Tỉ lệ ra tin đồn khi mở phiên mới (%)
+    rumor-chance-tick: 20            # Tỉ lệ ra tin đồn mỗi nhịp nếu chưa có tin đồn chờ xác thực (%)
+    rumor-true-chance: 55            # Tỉ lệ tin đồn là TIN THẬT (%); còn lại là TIN VỊT đảo chiều
+    pressure-cap: 500                # Trần tích lũy Cung – Cầu mỗi mã (cổ phần ròng)
+    top-cache-seconds: 20            # Thời gian cache BXH /ck top (giây)
+    audit-log: true                  # Ghi nhật ký giao dịch / escrow / chốt mùa
+    audit-log-file: chungkhoan.log   # Đường dẫn: plugins/Skript/logs/chungkhoan.log
+    tick-when-empty: false           # Có dao động giá khi server không có người chơi online hay không
+    broadcast-session: true          # Phát Bản tin thị trường khi chốt phiên / mở phiên mới
+    broadcast-news: true             # Phát thông báo khi có Tin nóng ảnh hưởng bảng điện
+    admin-perm: chungkhoan.admin
+
+# --- Đồng bộ mùa với SMP 2.0 ({em::day} / 8 + 1) ---
+
+function ckSeasonId() :: number:
+    return floor(max(0, {em::day} ? 0) / 8) + 1
+
+# --- Danh mục 6 mã cổ phần niêm yết ---
+
+function ckCodes() :: texts:
+    return "GO", "THEP", "DAQUY", "VAILUA", "THUCPHAM" and "THUOC"
+
+function ckName(code: text) :: text:
+    if {_code} is "GO":
+        return "Gỗ"
+    if {_code} is "THEP":
+        return "Thép"
+    if {_code} is "DAQUY":
+        return "Đá Quý"
+    if {_code} is "VAILUA":
+        return "Vải Lụa"
+    if {_code} is "THUCPHAM":
+        return "Thực Phẩm"
+    if {_code} is "THUOC":
+        return "Thuốc"
+    return {_code}
+
+function ckSector(code: text) :: text:
+    if {_code} is "GO":
+        return "Ngành lâm nghiệp & xây dựng"
+    if {_code} is "THEP":
+        return "Ngành luyện kim & công cụ"
+    if {_code} is "DAQUY":
+        return "Ngành khai khoáng cao cấp"
+    if {_code} is "VAILUA":
+        return "Ngành thời trang & trang bị"
+    if {_code} is "THUCPHAM":
+        return "Ngành nông nghiệp & lương thực"
+    if {_code} is "THUOC":
+        return "Ngành dược phẩm & giả kim"
+    return "Khác"
+
+function ckBasePrice(code: text) :: number:
+    if {_code} is "GO":
+        return 500
+    if {_code} is "THUCPHAM":
+        return 800
+    if {_code} is "VAILUA":
+        return 1200
+    if {_code} is "THEP":
+        return 2000
+    if {_code} is "THUOC":
+        return 3500
+    if {_code} is "DAQUY":
+        return 6000
+    return 1000
+
+function ckAbsMin(code: text) :: number:
+    if {_code} is "GO":
+        return 150
+    if {_code} is "THUCPHAM":
+        return 200
+    if {_code} is "VAILUA":
+        return 350
+    if {_code} is "THEP":
+        return 600
+    if {_code} is "THUOC":
+        return 1000
+    if {_code} is "DAQUY":
+        return 1500
+    return 100
+
+function ckAbsMax(code: text) :: number:
+    if {_code} is "GO":
+        return 2500
+    if {_code} is "THUCPHAM":
+        return 3500
+    if {_code} is "VAILUA":
+        return 5000
+    if {_code} is "THEP":
+        return 9000
+    if {_code} is "THUOC":
+        return 15000
+    if {_code} is "DAQUY":
+        return 30000
+    return 10000
+
+function ckIcon(code: text) :: item:
+    if {_code} is "GO":
+        return 1 of oak log
+    if {_code} is "THEP":
+        return 1 of iron ingot
+    if {_code} is "DAQUY":
+        return 1 of diamond
+    if {_code} is "VAILUA":
+        return 1 of white wool
+    if {_code} is "THUCPHAM":
+        return 1 of golden carrot
+    if {_code} is "THUOC":
+        return 1 of brewing stand
+    return 1 of paper
+
+function ckSlotForCode(code: text) :: number:
+    if {_code} is "GO":
+        return 11
+    if {_code} is "THEP":
+        return 13
+    if {_code} is "DAQUY":
+        return 15
+    if {_code} is "VAILUA":
+        return 29
+    if {_code} is "THUCPHAM":
+        return 31
+    if {_code} is "THUOC":
+        return 33
+    return -1
+
+function ckCodeForSlot(slot: number) :: text:
+    if {_slot} is 11:
+        return "GO"
+    if {_slot} is 13:
+        return "THEP"
+    if {_slot} is 15:
+        return "DAQUY"
+    if {_slot} is 29:
+        return "VAILUA"
+    if {_slot} is 31:
+        return "THUCPHAM"
+    if {_slot} is 33:
+        return "THUOC"
+    return ""
+
+function ckParseCode(raw: text) :: text:
+    set {_u} to "%{_raw}%" in upper case
+    if {_u} is "GO" or "THEP" or "DAQUY" or "VAILUA" or "THUCPHAM" or "THUOC":
+        return {_u}
+    return ""
+
+# --- Nhật ký an toàn & Quỹ Bảo Hiểm Sàn (Escrow) ---
+
+function ckAuditLog(tag: text, whoName: text, detail: text):
+    set {_enabled} to {@audit-log}
+    if {_enabled} is not true:
+        stop
+    set {_ts} to now formatted as "yyyy-MM-dd HH:mm:ss"
+    log "[%{_ts}%] %{_tag}% | %{_whoName}% | %{_detail}%" to "{@audit-log-file}"
+
+function ckSafeCredit(offP: offline player, amount: number, source: text, note: text) :: boolean:
+    set {_amt} to round({_amount})
+    if {_amt} <= 0:
+        return true
+    set {_uuid} to uuid of {_offP}
+    set {_offName} to name of {_offP} ? "unknown"
+    set {_onP} to {_uuid} parsed as player
+    if {_onP} is online:
+        set {_before} to balance of {_onP}
+        if {_before} is set:
+            emGiveMoney({_onP}, {_amt}, {_source})
+            set {_after} to balance of {_onP}
+            if {_after} is set:
+                if {_after} >= ({_before} + {_amt} - 0.01):
+                    return true
+            ckAuditLog("CREDIT_MISMATCH", {_offName}, "%{_source}% | amt=%{_amt}% before=%{_before}% after=%{_after}%")
+    # Giữ tiền an toàn trong Quỹ Bảo Hiểm Sàn nếu offline hoặc Vault cộng lỗi
+    add {_amt} to {ck::escrow::%{_uuid}%}
+    add "%{_note}% (+%emFormatMoney({_amt})%$)" to {ck::escrow-log::%{_uuid}%::*}
+    if size of {ck::escrow-log::%{_uuid}%::*} > 10:
+        loop {ck::escrow-log::%{_uuid}%::*}:
+            delete {ck::escrow-log::%{_uuid}%::%loop-index%}
+            if size of {ck::escrow-log::%{_uuid}%::*} <= 10:
+                stop loop
+    ckAuditLog("ESCROW_HOLD", {_offName}, "%{_source}% | %{_amt}% | %{_note}%")
+    if {_onP} is online:
+        send "{@prefix}&e⚠ Phát hiện lỗi ví hoặc trễ đồng bộ! &a%emFormatMoney({_amt})%$ &eđã được giữ an toàn trong &bQuỹ Bảo Hiểm Sàn&e. Gõ &f/ck nhantien &ehoặc vào lại server để nhận." to {_onP}
+    return false
+
+function ckDeliverEscrow(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_amt} to round({ck::escrow::%{_uuid}%} ? 0)
+    if {_amt} <= 0:
+        stop
+    set {_before} to balance of {_p}
+    if {_before} is not set:
+        send "{@prefix}&eVí của bạn chưa sẵn sàng để nhận &a%emFormatMoney({_amt})%$ &etừ Quỹ Bảo Hiểm Sàn. Thử lại &f/ck nhantien &esau vài giây." to {_p}
+        stop
+    set {_notes::*} to {ck::escrow-log::%{_uuid}%::*}
+    # Xóa trước khi cộng để chặn nhận trùng (atomic), lỗi sẽ khôi phục ngay bên dưới
+    delete {ck::escrow::%{_uuid}%}
+    delete {ck::escrow-log::%{_uuid}%::*}
+    emGiveMoney({_p}, {_amt}, "chungkhoan_escrow")
+    set {_after} to balance of {_p}
+    if {_after} is not set:
+        set {ck::escrow::%{_uuid}%} to {_amt}
+        loop {_notes::*}:
+            add loop-value to {ck::escrow-log::%{_uuid}%::*}
+        ckAuditLog("ESCROW_FAIL", name of {_p}, "%{_amt}% | before=%{_before}% after=UNSET")
+        send "{@prefix}&cKhông thể cộng tiền lúc này, &a%emFormatMoney({_amt})%$ &cvẫn được giữ an toàn trong Quỹ Bảo Hiểm Sàn!" to {_p}
+        stop
+    if {_after} < ({_before} + {_amt} - 0.01):
+        set {ck::escrow::%{_uuid}%} to {_amt}
+        loop {_notes::*}:
+            add loop-value to {ck::escrow-log::%{_uuid}%::*}
+        ckAuditLog("ESCROW_FAIL", name of {_p}, "%{_amt}% | before=%{_before}% after=%{_after}%")
+        send "{@prefix}&cCộng tiền chưa được xác nhận, &a%emFormatMoney({_amt})%$ &cvẫn được giữ an toàn trong Quỹ Bảo Hiểm Sàn! Báo admin kiểm tra." to {_p}
+        stop
+    ckAuditLog("ESCROW_PAID", name of {_p}, "%{_amt}%")
+    send "&6&m--------------------------------------------------" to {_p}
+    send "{@prefix}&a&lĐÃ HOÀN TRẢ TỪ QUỸ BẢO HIỂM SÀN: &e+%emFormatMoney({_amt})%$" to {_p}
+    loop {_notes::*}:
+        send " &7• %loop-value%" to {_p}
+    send "&6&m--------------------------------------------------" to {_p}
+    play sound "entity.player.levelup" with volume 0.7 and pitch 1.3 to {_p}
+
+# --- Tiện ích tính toán, định dạng & giờ giao dịch ---
+
+function ckSignedMoney(n: number) :: text:
+    set {_r} to round({_n})
+    if {_r} > 0:
+        return "&a+%emFormatMoney({_r})%$"
+    if {_r} < 0:
+        return "&c-%emFormatMoney(0 - {_r})%$"
+    return "&e0$"
+
+function ckPctChange(cur: number, base: number) :: number:
+    if {_base} <= 0:
+        return 0
+    return round((({_cur} - {_base}) / {_base}) * 1000) / 10
+
+function ckFormatPct(pct: number) :: text:
+    if {_pct} > 0:
+        return "&a▲ +%{_pct}%%%"
+    if {_pct} < 0:
+        return "&c▼ %{_pct}%%%"
+    return "&e▬ 0.0%%"
+
+function ckTrendColor(cur: number, base: number) :: text:
+    if {_cur} > {_base}:
+        return "&a"
+    if {_cur} < {_base}:
+        return "&c"
+    return "&e"
+
+function ckTrendSymbol(cur: number, base: number) :: text:
+    if {_cur} > {_base}:
+        return "&a▲"
+    if {_cur} < {_base}:
+        return "&c▼"
+    return "&e▬"
+
+function ckSessionFloor(code: text) :: number:
+    set {_open} to {ck::open::%{_code}%} ? ckBasePrice({_code})
+    set {_absMin} to ckAbsMin({_code})
+    set {_band} to round({_open} * (1 - ({@session-band-pct} / 100)))
+    if {_band} >= {_open}:
+        if {_open} > {_absMin}:
+            set {_band} to {_open} - 1
+    return max({_absMin}, {_band})
+
+function ckSessionCap(code: text) :: number:
+    set {_open} to {ck::open::%{_code}%} ? ckBasePrice({_code})
+    set {_absMax} to ckAbsMax({_code})
+    set {_band} to round({_open} * (1 + ({@session-band-pct} / 100)))
+    if {_band} <= {_open}:
+        if {_open} < {_absMax}:
+            set {_band} to {_open} + 1
+    return min({_absMax}, {_band})
+
+function ckBuyTax(gross: number) :: number:
+    set {_rate} to {@buy-tax-pct}
+    if {_rate} <= 0:
+        return 0
+    if {_gross} <= 0:
+        return 0
+    return max(1, round({_gross} * ({_rate} / 100)))
+
+function ckSellTax(gross: number) :: number:
+    if {_gross} <= 0:
+        return 0
+    return max(1, round({_gross} * ({@sell-tax-pct} / 100)))
+
+function ckSecondsLeft() :: number:
+    if {ck::next-tick} is not set:
+        return {@tick-seconds}
+    set {_diff} to (unix timestamp of {ck::next-tick}) - (unix timestamp of now)
+    return max(0, round({_diff}))
+
+function ckFormatClock(sec: number) :: text:
+    set {_s} to max(0, floor({_sec}))
+    set {_m} to floor({_s} / 60)
+    set {_r} to mod({_s}, 60)
+    if {_r} < 10:
+        return "%{_m}%:0%{_r}%"
+    return "%{_m}%:%{_r}%"
+
+function ckMarketClockText() :: text:
+    set {_w} to emWorld()
+    if {_w} is not set:
+        return "--:--"
+    return "%time in {_w}%"
+
+function ckSeasonPha() :: number:
+    if {em::day} is not set:
+        return 0
+    return mod(max(0, floor({em::day})), 8)
+
+function ckIsSeasonDayOpen() :: boolean:
+    set {_pha} to ckSeasonPha()
+    if {_pha} >= {@open-start-pha}:
+        if {_pha} <= {@open-end-pha}:
+            return true
+    return false
+
+function ckPlayerOwnsAnyStock(uuid: text) :: boolean:
+    loop ckCodes():
+        if ({ck::shares::%{_uuid}%::%loop-value%} ? 0) > 0:
+            return true
+    return false
+
+function ckPlayerOwnedCodesForNews(uuid: text, newsId: number) :: text:
+    set {_res} to ""
+    loop ckCodes():
+        set {_c} to loop-value
+        if ({ck::shares::%{_uuid}%::%{_c}%} ? 0) > 0:
+            if ckNewsAffects({_newsId}, {_c}) is true:
+                set {_d} to ckNewsDelta({_newsId}, {_c})
+                set {_tag} to "&a▲"
+                if {_d} < 0:
+                    set {_tag} to "&c▼"
+                set {_part} to "&f%{_c}% %{_tag}%"
+                if {_res} is "":
+                    set {_res} to {_part}
+                else:
+                    set {_res} to "%{_res}%&8, %{_part}%"
+    return {_res}
+
+function ckIsMarketOpen() :: boolean:
+    if {ck::closing-lock} is true:
+        return false
+    if ckIsSeasonDayOpen() is false:
+        return false
+    set {_w} to emWorld()
+    if {_w} is not set:
+        return false
+    set {_ticks} to emTimeToTicks(time in {_w})
+    if {_ticks} < {@market-open-tick}:
+        return false
+    if {_ticks} >= {@market-close-tick}:
+        return false
+    return true
+
+function ckClosedReasonText() :: text:
+    if ckIsSeasonDayOpen() is false:
+        return "nghỉ đầu mùa (mở ngày 4–8/8)"
+    if ckSeasonPha() is {@open-end-pha}:
+        set {_w} to emWorld()
+        if {_w} is set:
+            if emTimeToTicks(time in {_w}) >= {@market-close-tick}:
+                return "đã chốt mùa (mở lại ngày 4/8 mùa mới)"
+    return "nghỉ phiên (18:00–06:00)"
+
+function ckSecondsToOpen() :: number:
+    set {_w} to emWorld()
+    if {_w} is not set:
+        return 0
+    set {_ticks} to emTimeToTicks(time in {_w})
+    set {_pha} to ckSeasonPha()
+    if {_pha} < {@open-start-pha}:
+        set {_extraDays} to {@open-start-pha} - 1 - {_pha}
+        set {_ticksLeft} to (24000 - {_ticks}) + ({_extraDays} * 24000) + {@market-open-tick}
+        return max(0, round({_ticksLeft} / 20))
+    if {_ticks} < {@market-close-tick}:
+        return 0
+    set {_ticksLeft} to 24000 - {_ticks} + {@market-open-tick}
+    if {_pha} is {@open-end-pha}:
+        add ({@open-start-pha} * 24000) to {_ticksLeft}
+    return max(0, round({_ticksLeft} / 20))
+
+function ckSellLockSeconds(uuid: text, code: text) :: number:
+    set {_lockTick} to {ck::buy-lock-tick::%{_uuid}%::%{_code}%}
+    if {_lockTick} is not set:
+        return 0
+    set {_curTick} to {ck::total-ticks} ? 0
+    if {_curTick} > {_lockTick}:
+        return 0
+    return max(1, ckSecondsLeft())
+
+function ckHistoryLine(code: text) :: text:
+    if size of {ck::hist::%{_code}%::*} <= 0:
+        return "&8Chưa có biến động"
+    set {_out} to ""
+    loop {ck::hist::%{_code}%::*}:
+        if loop-value is "U":
+            set {_out} to "%{_out}%&a▲"
+        else if loop-value is "D":
+            set {_out} to "%{_out}%&c▼"
+        else:
+            set {_out} to "%{_out}%&e▬"
+    return {_out}
+
+function ckPushHistory(code: text, dir: text):
+    add {_dir} to {ck::hist::%{_code}%::*}
+    if size of {ck::hist::%{_code}%::*} > 8:
+        loop {ck::hist::%{_code}%::*}:
+            delete {ck::hist::%{_code}%::%loop-index%}
+            if size of {ck::hist::%{_code}%::*} <= 8:
+                stop loop
+
+function ckMarketDay() :: number:
+    return floor(max(0, {em::day} ? 0))
+
+function ckApplyPriceMove(code: text, pct: number):
+    set {_old} to {ck::price::%{_code}%} ? ckBasePrice({_code})
+    set {_floor} to ckSessionFloor({_code})
+    set {_cap} to ckSessionCap({_code})
+    set {_new} to round({_old} * (1 + ({_pct} / 100)))
+    if {_new} is {_old}:
+        if abs({_pct}) >= 1.0:
+            if {_pct} > 0:
+                add 1 to {_new}
+            else:
+                subtract 1 from {_new}
+    set {_new} to max({_floor}, min({_cap}, {_new}))
+    set {ck::price::%{_code}%} to {_new}
+    if {_new} > ({ck::high::%{_code}%} ? {_new}):
+        set {ck::high::%{_code}%} to {_new}
+    if {_new} < ({ck::low::%{_code}%} ? {_new}):
+        set {ck::low::%{_code}%} to {_new}
+    if {_new} > {_old}:
+        ckPushHistory({_code}, "U")
+    else if {_new} < {_old}:
+        ckPushHistory({_code}, "D")
+    else:
+        ckPushHistory({_code}, "F")
+
+# --- Hệ thống Tin tức thị trường ---
+
+function ckNewsTitle(id: number) :: text:
+    if {_id} is 1:
+        return "Bão lớn tàn phá rừng nguyên sinh — Gỗ khan hiếm!"
+    if {_id} is 2:
+        return "Phát hiện cánh rừng cổ thụ — nguồn cung Gỗ tăng vọt!"
+    if {_id} is 3:
+        return "Cơn sốt xây dựng & đại công trình — Gỗ & Thép hút dòng tiền!"
+    if {_id} is 4:
+        return "Phát hiện mỏ quặng sắt khổng lồ — giá Thép hạ nhiệt!"
+    if {_id} is 5:
+        return "Nhu cầu vũ khí & công cụ tăng vọt — Thép bứt phá!"
+    if {_id} is 6:
+        return "Khai mở mạch đá quý quý hiếm — Đá Quý lao dốc!"
+    if {_id} is 7:
+        return "Giới quý tộc săn lùng trang sức — Đá Quý tăng phi mã!"
+    if {_id} is 8:
+        return "Lễ hội thời trang toàn server — Vải Lụa cháy hàng!"
+    if {_id} is 9:
+        return "Nguồn cung vải lụa dư thừa — Vải Lụa điều chỉnh giảm!"
+    if {_id} is 10:
+        return "Mùa màng thất bát do sâu bệnh — Thực Phẩm tăng mạnh!"
+    if {_id} is 11:
+        return "Vụ mùa bội thu kỷ lục — Thực Phẩm rớt giá!"
+    if {_id} is 12:
+        return "Dịch bệnh bí ẩn bùng phát — Thuốc sốt giá!"
+    if {_id} is 13:
+        return "Bí kíp giả kim mới được công bố — Thuốc hạ giá mạnh!"
+    if {_id} is 14:
+        return "Dòng tiền hưng phấn — toàn bảng điện phủ sắc xanh!"
+    if {_id} is 15:
+        return "Tâm lý chốt lời lan rộng — toàn thị trường điều chỉnh!"
+    return "Thị trường ổn định, chưa có tin đột biến."
+
+function ckNewsHint(id: number) :: text:
+    if {_id} is 1:
+        return "&aGO ↑ mạnh"
+    if {_id} is 2:
+        return "&cGO ↓ mạnh"
+    if {_id} is 3:
+        return "&aGO, THEP ↑"
+    if {_id} is 4:
+        return "&cTHEP ↓ mạnh"
+    if {_id} is 5:
+        return "&aTHEP ↑ mạnh"
+    if {_id} is 6:
+        return "&cDAQUY ↓ mạnh"
+    if {_id} is 7:
+        return "&aDAQUY ↑ mạnh"
+    if {_id} is 8:
+        return "&aVAILUA ↑ mạnh"
+    if {_id} is 9:
+        return "&cVAILUA ↓"
+    if {_id} is 10:
+        return "&aTHUCPHAM ↑ mạnh"
+    if {_id} is 11:
+        return "&cTHUCPHAM ↓ mạnh"
+    if {_id} is 12:
+        return "&aTHUOC ↑ mạnh, THUCPHAM ↑"
+    if {_id} is 13:
+        return "&cTHUOC ↓ mạnh"
+    if {_id} is 14:
+        return "&aToàn sàn ↑"
+    if {_id} is 15:
+        return "&cToàn sàn ↓"
+    return "&7Không có"
+
+# Cú sốc giá tức thì ngay khi ra Tin Nóng (±3%..±5%), chặn bắt bài mua gom trước tin
+function ckNewsShockDelta(id: number, code: text) :: number:
+    if {_id} is 1:
+        if {_code} is "GO":
+            return random number between 3.0 and 5.0
+    else if {_id} is 2:
+        if {_code} is "GO":
+            return 0 - (random number between 3.0 and 5.0)
+    else if {_id} is 3:
+        if {_code} is "GO" or "THEP":
+            return random number between 2.8 and 4.5
+    else if {_id} is 4:
+        if {_code} is "THEP":
+            return 0 - (random number between 3.0 and 5.0)
+    else if {_id} is 5:
+        if {_code} is "THEP":
+            return random number between 3.0 and 5.0
+    else if {_id} is 6:
+        if {_code} is "DAQUY":
+            return 0 - (random number between 3.0 and 5.0)
+    else if {_id} is 7:
+        if {_code} is "DAQUY":
+            return random number between 3.0 and 5.0
+    else if {_id} is 8:
+        if {_code} is "VAILUA":
+            return random number between 3.0 and 4.8
+    else if {_id} is 9:
+        if {_code} is "VAILUA":
+            return 0 - (random number between 2.8 and 4.5)
+    else if {_id} is 10:
+        if {_code} is "THUCPHAM":
+            return random number between 3.0 and 5.0
+    else if {_id} is 11:
+        if {_code} is "THUCPHAM":
+            return 0 - (random number between 3.0 and 4.8)
+    else if {_id} is 12:
+        if {_code} is "THUOC":
+            return random number between 3.0 and 5.0
+        if {_code} is "THUCPHAM":
+            return random number between 1.5 and 3.0
+    else if {_id} is 13:
+        if {_code} is "THUOC":
+            return 0 - (random number between 3.0 and 4.8)
+    else if {_id} is 14:
+        return random number between 2.0 and 3.5
+    else if {_id} is 15:
+        return 0 - (random number between 2.0 and 3.5)
+    return 0
+
+# Dư chấn ở các nhịp tiếp theo (đã giảm vì phần sốc đầu đã phản ánh ngay lúc ra tin)
+function ckNewsDelta(id: number, code: text) :: number:
+    if {_id} is 1:
+        if {_code} is "GO":
+            return random number between 2.5 and 5.0
+    else if {_id} is 2:
+        if {_code} is "GO":
+            return 0 - (random number between 2.5 and 4.8)
+    else if {_id} is 3:
+        if {_code} is "GO" or "THEP":
+            return random number between 1.8 and 3.5
+    else if {_id} is 4:
+        if {_code} is "THEP":
+            return 0 - (random number between 2.5 and 5.0)
+    else if {_id} is 5:
+        if {_code} is "THEP":
+            return random number between 2.5 and 4.8
+    else if {_id} is 6:
+        if {_code} is "DAQUY":
+            return 0 - (random number between 2.5 and 5.0)
+    else if {_id} is 7:
+        if {_code} is "DAQUY":
+            return random number between 2.5 and 5.0
+    else if {_id} is 8:
+        if {_code} is "VAILUA":
+            return random number between 2.2 and 4.5
+    else if {_id} is 9:
+        if {_code} is "VAILUA":
+            return 0 - (random number between 2.0 and 4.2)
+    else if {_id} is 10:
+        if {_code} is "THUCPHAM":
+            return random number between 2.5 and 5.0
+    else if {_id} is 11:
+        if {_code} is "THUCPHAM":
+            return 0 - (random number between 2.2 and 4.8)
+    else if {_id} is 12:
+        if {_code} is "THUOC":
+            return random number between 2.5 and 5.0
+        if {_code} is "THUCPHAM":
+            return random number between 1.0 and 2.2
+    else if {_id} is 13:
+        if {_code} is "THUOC":
+            return 0 - (random number between 2.2 and 4.8)
+    else if {_id} is 14:
+        return random number between 1.2 and 2.6
+    else if {_id} is 15:
+        return 0 - (random number between 1.2 and 2.6)
+    return 0
+
+function ckNewsAffects(id: number, code: text) :: boolean:
+    if {_id} is 1 or 2:
+        if {_code} is "GO":
+            return true
+    else if {_id} is 3:
+        if {_code} is "GO" or "THEP":
+            return true
+    else if {_id} is 4 or 5:
+        if {_code} is "THEP":
+            return true
+    else if {_id} is 6 or 7:
+        if {_code} is "DAQUY":
+            return true
+    else if {_id} is 8 or 9:
+        if {_code} is "VAILUA":
+            return true
+    else if {_id} is 10 or 11:
+        if {_code} is "THUCPHAM":
+            return true
+    else if {_id} is 12:
+        if {_code} is "THUOC" or "THUCPHAM":
+            return true
+    else if {_id} is 13:
+        if {_code} is "THUOC":
+            return true
+    else if {_id} is 14 or 15:
+        return true
+    return false
+
+# Đối chiếu khớp trực tiếp event_scheduler.sk: HARVEST, BUILDERS_DAY, NEW_MOON, FULL_MOON
+function ckWorldEventBias(code: text) :: number:
+    set {_act} to {em::active} ? "NONE"
+    if {_act} is "HARVEST":
+        if {_code} is "THUCPHAM":
+            return -0.7
+    else if {_act} is "BUILDERS_DAY":
+        if {_code} is "GO" or "THEP":
+            return 0.7
+    else if {_act} is "NEW_MOON":
+        if {_code} is "THUOC":
+            return 0.7
+    else if {_act} is "FULL_MOON":
+        if {_code} is "DAQUY" or "VAILUA":
+            return 0.5
+    return 0
+
+function ckTriggerNews(forcedId: number, announce: boolean):
+    set {_id} to {_forcedId}
+    if {_id} < 1:
+        set {_last} to {ck::last-news-id} ? 0
+        set {_id} to random integer between 1 and 15
+        set {_tries} to 0
+        while {_id} is {_last}:
+            add 1 to {_tries}
+            if {_tries} >= 10:
+                set {_id} to mod({_last}, 15) + 1
+                stop loop
+            set {_id} to random integer between 1 and 15
+    if {_id} > 15:
+        set {_id} to 15
+    set {ck::news-id} to {_id}
+    set {ck::last-news-id} to {_id}
+    set {ck::news-ticks} to random integer between 2 and 4
+    set {ck::news-text} to ckNewsTitle({_id})
+    # Cú sốc giá tức thì TRƯỚC KHI thông báo hiện lên chat
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_shock} to ckNewsShockDelta({_id}, {_c})
+        if {_shock} is not 0:
+            ckApplyPriceMove({_c}, {_shock})
+    ckRefreshOpenGUIs()
+    if {_announce} is true:
+        set {_bcNews} to {@broadcast-news}
+        if {_bcNews} is true:
+            loop all players:
+                set {_np} to loop-player
+                set {_nu} to uuid of {_np}
+                set {_ownedHint} to ckPlayerOwnedCodesForNews({_nu}, {_id})
+                if {_ownedHint} is not "":
+                    send formatted "{@prefix}&d&lTIN NÓNG: &f%{ck::news-text}% &8(%{_ownedHint}%&8 • đã phản ánh giá) <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&e&n[/ck]</click></hover>" to {_np}
+                    play sound "block.note_block.bell" with volume 0.6 and pitch 1.2 to {_np}
+
+# --- Hệ thống Tin Đồn (Đúng / Sai — xác thực sau 1–2 nhịp) ---
+
+function ckRumorCode(id: number) :: text:
+    if {_id} is 1 or 2:
+        return "GO"
+    if {_id} is 3 or 4:
+        return "THEP"
+    if {_id} is 5 or 6:
+        return "DAQUY"
+    if {_id} is 7 or 8:
+        return "VAILUA"
+    if {_id} is 9 or 10:
+        return "THUCPHAM"
+    return "THUOC"
+
+function ckRumorDir(id: number) :: text:
+    if mod({_id}, 2) is 1:
+        return "UP"
+    return "DOWN"
+
+function ckRumorTitle(id: number) :: text:
+    if {_id} is 1:
+        return "Nghe đồn thương hội phương Bắc sắp gom sạch gỗ sồi để đóng chiến thuyền!"
+    if {_id} is 2:
+        return "Tin hành lang: một bang hội lớn đang xả kho hàng nghìn khối gỗ giá rẻ!"
+    if {_id} is 3:
+        return "Dân buôn rỉ tai nhau sắp có lệnh tổng động viên rèn giáp sắt toàn server!"
+    if {_id} is 4:
+        return "Có tin đồn kho vũ khí hoàng gia đã chật kín, sắp ngừng thu mua Thép!"
+    if {_id} is 5:
+        return "Giới thợ kim hoàn đồn nhau một đại gia sắp vung tiền gom hết Đá Quý!"
+    if {_id} is 6:
+        return "Nghe nói nhóm thợ mỏ vừa đào trúng kho báu kim cương khổng lồ chưa công bố!"
+    if {_id} is 7:
+        return "Xưởng may lớn nhất server đồn sắp tung bộ sưu tập áo choàng giới hạn!"
+    if {_id} is 8:
+        return "Nghe đồn tàu chở vải lụa giá rẻ từ lục địa lạ sắp cập bến!"
+    if {_id} is 9:
+        return "Tin đồn vùng đồng bằng sắp gặp đợt hạn hán khiến lúa mì khan hiếm!"
+    if {_id} is 10:
+        return "Có lời đồn các nông trang lớn chuẩn bị tung kho lương thực dự trữ ra chợ!"
+    if {_id} is 11:
+        return "Giới pháp sư xì xào đêm nay sắp có làn sóng quái dị biến, nhu cầu thuốc tăng mạnh!"
+    return "Nghe đồn học viện giả kim sắp chia sẻ công thức pha thuốc siêu tiết kiệm!"
+
+function ckClearRumor():
+    set {ck::rumor-id} to 0
+    set {ck::rumor-ticks} to 0
+    set {ck::rumor-text} to ""
+    delete {ck::rumor-code}
+    delete {ck::rumor-dir}
+    delete {ck::rumor-is-true}
+
+function ckTriggerRumor(forcedId: number, forcedTruth: text, announce: boolean):
+    set {_id} to {_forcedId}
+    if {_id} < 1:
+        set {_last} to {ck::last-rumor-id} ? 0
+        set {_id} to random integer between 1 and 12
+        set {_tries} to 0
+        while {_id} is {_last}:
+            add 1 to {_tries}
+            if {_tries} >= 10:
+                set {_id} to mod({_last}, 12) + 1
+                stop loop
+            set {_id} to random integer between 1 and 12
+    if {_id} > 12:
+        set {_id} to 12
+    set {_code} to ckRumorCode({_id})
+    set {_dir} to ckRumorDir({_id})
+    set {_isTrue} to false
+    if {_forcedTruth} is "true":
+        set {_isTrue} to true
+    else if {_forcedTruth} is "false":
+        set {_isTrue} to false
+    else:
+        chance of {@rumor-true-chance}%:
+            set {_isTrue} to true
+    set {ck::rumor-id} to {_id}
+    set {ck::last-rumor-id} to {_id}
+    set {ck::rumor-code} to {_code}
+    set {ck::rumor-dir} to {_dir}
+    set {ck::rumor-is-true} to {_isTrue}
+    set {ck::rumor-ticks} to random integer between 1 and 2
+    set {ck::rumor-text} to ckRumorTitle({_id})
+    ckAuditLog("RUMOR_START", "SYSTEM", "id=%{_id}% code=%{_code}% dir=%{_dir}% truth=%{_isTrue}% ticks=%{ck::rumor-ticks}%")
+    ckRefreshOpenGUIs()
+    if {_announce} is true:
+        set {_bcNews} to {@broadcast-news}
+        if {_bcNews} is true:
+            loop all players:
+                set {_rp} to loop-player
+                if ({ck::shares::%uuid of {_rp}%::%{_code}%} ? 0) > 0:
+                    send formatted "{@prefix}&e&l? TIN ĐỒN &8[&f%{_code}%&8]: &f%{ck::rumor-text}% &7(Chưa kiểm chứng — xác thực sau &e%{ck::rumor-ticks}% nhịp&7) <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&e&n[/ck]</click></hover>" to {_rp}
+                    play sound "block.note_block.pling" with volume 0.6 and pitch 1.4 to {_rp}
+
+function ckResolveRumor(announce: boolean):
+    if ({ck::rumor-id} ? 0) <= 0:
+        stop
+    set {_code} to {ck::rumor-code} ? "GO"
+    set {_dir} to {ck::rumor-dir} ? "UP"
+    set {_isTrue} to {ck::rumor-is-true}
+    set {_text} to {ck::rumor-text} ? ""
+    ckClearRumor()
+    if {_isTrue} is true:
+        set {_mag} to random number between 5.0 and 8.5
+        set {_pct} to {_mag}
+        if {_dir} is "DOWN":
+            set {_pct} to 0 - {_mag}
+        ckApplyPriceMove({_code}, {_pct})
+        set {_disp} to round({_pct} * 10) / 10
+        set {_pctTxt} to ckFormatPct({_disp})
+        ckAuditLog("RUMOR_TRUE", "SYSTEM", "code=%{_code}% dir=%{_dir}% pct=%{_disp}%")
+        if {_announce} is true:
+            set {_bcNews} to {@broadcast-news}
+            if {_bcNews} is true:
+                loop all players:
+                    set {_rp} to loop-player
+                    if ({ck::shares::%uuid of {_rp}%::%{_code}%} ? 0) > 0:
+                        send formatted "{@prefix}&a&l✔ XÁC NHẬN TIN THẬT &8[&f%{_code}%&8]: &f%{_text}% &8→ &f%{_code}% %{_pctTxt}%! <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&e&n[/ck]</click></hover>" to {_rp}
+                        play sound "entity.player.levelup" with volume 0.6 and pitch 1.2 to {_rp}
+    else:
+        set {_mag} to random number between 4.5 and 7.5
+        set {_pct} to {_mag}
+        if {_dir} is "UP":
+            set {_pct} to 0 - {_mag}
+        ckApplyPriceMove({_code}, {_pct})
+        set {_disp} to round({_pct} * 10) / 10
+        set {_pctTxt} to ckFormatPct({_disp})
+        ckAuditLog("RUMOR_FALSE", "SYSTEM", "code=%{_code}% dir=%{_dir}% reversedPct=%{_disp}%")
+        if {_announce} is true:
+            set {_bcNews} to {@broadcast-news}
+            if {_bcNews} is true:
+                loop all players:
+                    set {_rp} to loop-player
+                    if ({ck::shares::%uuid of {_rp}%::%{_code}%} ? 0) > 0:
+                        send formatted "{@prefix}&c&l✖ BÁC BỎ TIN VỊT &8[&f%{_code}%&8]: &7Tin đồn trước đó là giả! &8→ &f%{_code}% quay đầu %{_pctTxt}%! <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&e&n[/ck]</click></hover>" to {_rp}
+                        play sound "entity.villager.no" with volume 0.6 and pitch 0.85 to {_rp}
+
+# --- Khởi tạo, Tổng kết phiên, Chốt mùa ---
+
+function ckEnsureInitialized():
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_base} to ckBasePrice({_c})
+        set {_min} to ckAbsMin({_c})
+        set {_max} to ckAbsMax({_c})
+        if {ck::price::%{_c}%} is not set:
+            set {ck::price::%{_c}%} to {_base}
+        if {ck::price::%{_c}%} < {_min}:
+            set {ck::price::%{_c}%} to {_min}
+        if {ck::price::%{_c}%} > {_max}:
+            set {ck::price::%{_c}%} to {_max}
+        set {ck::price::%{_c}%} to round({ck::price::%{_c}%})
+        if {ck::open::%{_c}%} is not set:
+            set {ck::open::%{_c}%} to {ck::price::%{_c}%}
+        if {ck::high::%{_c}%} is not set:
+            set {ck::high::%{_c}%} to {ck::price::%{_c}%}
+        if {ck::low::%{_c}%} is not set:
+            set {ck::low::%{_c}%} to {ck::price::%{_c}%}
+        if {ck::pressure::%{_c}%} is not set:
+            set {ck::pressure::%{_c}%} to 0
+        if {ck::volume::%{_c}%} is not set:
+            set {ck::volume::%{_c}%} to 0
+    if {ck::session-day} is not set:
+        if {em::day} is set:
+            set {ck::session-day} to ckMarketDay()
+        else:
+            set {ck::session-day} to 0
+    if {ck::season-id} is not set:
+        set {ck::season-id} to ckSeasonId()
+    if {ck::tick-count} is not set:
+        set {ck::tick-count} to 0
+    if {ck::total-ticks} is not set:
+        set {ck::total-ticks} to 0
+    if {ck::news-id} is not set:
+        set {ck::news-id} to 0
+        set {ck::news-ticks} to 0
+        set {ck::news-text} to ""
+    if {ck::rumor-id} is not set:
+        ckClearRumor()
+    if {ck::next-tick} is not set:
+        set {ck::next-tick} to now
+        add {@tick-seconds} seconds to {ck::next-tick}
+
+function ckRefreshOpenGUIs():
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            ckRender(loop-player, loop-player's current inventory)
+
+function ckBuildBulletinLine(codes: texts, usePrevOpen: boolean) :: text:
+    set {_line} to ""
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_p} to {ck::price::%{_c}%}
+        if {_usePrevOpen} is true:
+            set {_o} to {ck::prev-open::%{_c}%} ? {ck::open::%{_c}%}
+        else:
+            set {_o} to {ck::open::%{_c}%} ? {ck::price::%{_c}%}
+        set {_pct} to ckPctChange({_p}, {_o})
+        set {_part} to "&f%{_c}% &e%emFormatMoney({_p})%$ %ckFormatPct({_pct})%"
+        if {_line} is "":
+            set {_line} to {_part}
+        else:
+            set {_line} to "%{_line}% &8| %{_part}%"
+    return {_line}
+
+function ckPlayerLabel(uuid: text) :: text:
+    set {_n} to {ck::names::%{_uuid}%}
+    if {_n} is set:
+        return {_n}
+    set {_offP} to {_uuid} parsed as offline player
+    if {_offP} is set:
+        set {_on} to name of {_offP}
+        if {_on} is set:
+            return {_on}
+    return "Ẩn danh"
+
+# Tổng kết cuối phiên (giờ nghỉ 18:00 → 06:00): công bố Đại Gia & Phá Gia Chi Tử
+function ckAnnounceSessionSummary(day: number, announce: boolean):
+    if {ck::closed-announced::%{_day}%} is true:
+        stop
+    set {ck::closed-announced::%{_day}%} to true
+    set {_row1Codes::*} to "GO", "THEP" and "DAQUY"
+    set {_row2Codes::*} to "VAILUA", "THUCPHAM" and "THUOC"
+    set {_line1} to ckBuildBulletinLine({_row1Codes::*}, false)
+    set {_line2} to ckBuildBulletinLine({_row2Codes::*}, false)
+    set {ck::last-bulletin-1} to {_line1}
+    set {ck::last-bulletin-2} to {_line2}
+
+    set {_bestUUID} to ""
+    set {_bestPnl} to 0
+    set {_worstUUID} to ""
+    set {_worstPnl} to 0
+    loop {ck::session-pnl::*}:
+        set {_u} to loop-index
+        set {_v} to round(loop-value)
+        if {_v} > {_bestPnl}:
+            set {_bestPnl} to {_v}
+            set {_bestUUID} to {_u}
+        if {_v} < {_worstPnl}:
+            set {_worstPnl} to {_v}
+            set {_worstUUID} to {_u}
+
+    delete {ck::last-session-summary::*}
+    add " &7• %{_line1}%" to {ck::last-session-summary::*}
+    add " &7• %{_line2}%" to {ck::last-session-summary::*}
+    if {_bestUUID} is not "":
+        add " &6&l👑 ĐẠI GIA PHIÊN #%{_day}%: &f%ckPlayerLabel({_bestUUID})% &8— %ckSignedMoney({_bestPnl})%" to {ck::last-session-summary::*}
+    else:
+        add " &7👑 Đại gia phiên #%{_day}%: &8Chưa có ai chốt lời." to {ck::last-session-summary::*}
+    if {_worstUUID} is not "":
+        add " &c&l💀 PHÁ GIA CHI TỬ PHIÊN #%{_day}%: &f%ckPlayerLabel({_worstUUID})% &8— %ckSignedMoney({_worstPnl})%" to {ck::last-session-summary::*}
+    else:
+        add " &7💀 Phá gia chi tử phiên #%{_day}%: &8Không có ai cắt lỗ!" to {ck::last-session-summary::*}
+
+    ckAuditLog("SESSION_CLOSE", "SYSTEM", "day=%{_day}% best=%{_bestUUID}%:%{_bestPnl}% worst=%{_worstUUID}%:%{_worstPnl}%")
+    if {_announce} is true:
+        set {_bcSession} to {@broadcast-session}
+        if {_bcSession} is true:
+            loop all players:
+                set {_sp} to loop-player
+                if ckPlayerOwnsAnyStock(uuid of {_sp}) is true:
+                    send formatted "&6&m--------------------------------------------------" to {_sp}
+                    send formatted "{@prefix}&c&lĐÓNG CỬA & TỔNG KẾT PHIÊN #%{_day}% &8(18:00–06:00)" to {_sp}
+                    loop {ck::last-session-summary::*}:
+                        send formatted loop-value-2 to {_sp}
+                    if ckSeasonPha() is {@open-end-pha}:
+                        send formatted " &7Sàn đã hoàn tất ngày 4–8/8 mùa này — mở lại vào &engày 4/8 mùa mới (06:00)&7!" to {_sp}
+                    else:
+                        send formatted " &7Sàn tạm nghỉ và mở lại vào &erạng sáng (06:00)&7! Xem bảng điện tại <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&a&n[/ck]</click></hover>" to {_sp}
+                    send formatted "&6&m--------------------------------------------------" to {_sp}
+                    play sound "block.bell.use" with volume 0.6 and pitch 0.9 to {_sp}
+    ckRefreshOpenGUIs()
+
+function ckRolloverSession(newDay: number, announce: boolean):
+    ckEnsureInitialized()
+    set {_oldDay} to {ck::session-day} ? {_newDay}
+    if {ck::closed-announced::%{_oldDay}%} is not true:
+        if size of {ck::session-pnl::*} > 0:
+            ckAnnounceSessionSummary({_oldDay}, {_announce})
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {ck::prev-open::%{_c}%} to {ck::open::%{_c}%} ? {ck::price::%{_c}%}
+        set {ck::open::%{_c}%} to {ck::price::%{_c}%}
+        set {ck::high::%{_c}%} to {ck::price::%{_c}%}
+        set {ck::low::%{_c}%} to {ck::price::%{_c}%}
+        set {ck::volume::%{_c}%} to 0
+        set {ck::pressure::%{_c}%} to round(({ck::pressure::%{_c}%} ? 0) * 0.2)
+        delete {ck::hist::%{_c}%::*}
+    set {_row1Codes::*} to "GO", "THEP" and "DAQUY"
+    set {_row2Codes::*} to "VAILUA", "THUCPHAM" and "THUOC"
+    set {_line1} to ckBuildBulletinLine({_row1Codes::*}, true)
+    set {_line2} to ckBuildBulletinLine({_row2Codes::*}, true)
+    set {ck::last-bulletin-1} to {_line1}
+    set {ck::last-bulletin-2} to {_line2}
+    set {ck::session-day} to {_newDay}
+    set {ck::tick-count} to 0
+    add 1 to {ck::total-ticks}
+    # Reset hạn mức mua, lãi/lỗ phiên và khóa bán T+1 qua đêm
+    delete {ck::session-bought::*}
+    delete {ck::session-pnl::*}
+    delete {ck::buy-lock-tick::*}
+    delete {ck::buy-lock-until::*}
+    delete {ck::closed-announced::%{_oldDay}%}
+    set {ck::next-tick} to now
+    add {@tick-seconds} seconds to {ck::next-tick}
+    # Tin tức & tin đồn cũ hết hạn khi sang phiên mới; có tỉ lệ ra tin mới cho phiên mới
+    set {ck::news-id} to 0
+    set {ck::news-ticks} to 0
+    set {ck::news-text} to ""
+    ckClearRumor()
+    if {_announce} is true:
+        set {_bcSession} to {@broadcast-session}
+        if {_bcSession} is true:
+            set {_openSeasonDay} to ckSeasonPha() + 1
+            loop all players:
+                set {_op} to loop-player
+                set {_ou} to uuid of {_op}
+                if ckPlayerOwnsAnyStock({_ou}) is true:
+                    set {_mySum} to ""
+                    loop {_codes::*}:
+                        set {_oc} to loop-value-2
+                        if ({ck::shares::%{_ou}%::%{_oc}%} ? 0) > 0:
+                            set {_oPart} to "&f%{_oc}% &e%emFormatMoney({ck::price::%{_oc}%})%$"
+                            if {_mySum} is "":
+                                set {_mySum} to {_oPart}
+                            else:
+                                set {_mySum} to "%{_mySum}% &8| %{_oPart}%"
+                    send formatted "&6&m--------------------------------------------------" to {_op}
+                    send formatted "{@prefix}&a&lMỞ CỬA PHIÊN #%{_newDay}% &8(06:00 → 18:00 | Ngày %{_openSeasonDay}%/8)" to {_op}
+                    send formatted " &7• Mã bạn nắm giữ: %{_mySum}%" to {_op}
+                    send formatted " &7Mở bảng điện tại <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&a&n[/ck]</click></hover>" to {_op}
+                    send formatted "&6&m--------------------------------------------------" to {_op}
+                    play sound "block.note_block.chime" with volume 0.7 and pitch 1.1 to {_op}
+    chance of {@news-chance-session}%:
+        ckTriggerNews(0, {_announce})
+    chance of {@rumor-chance-session}%:
+        ckTriggerRumor(0, "", {_announce})
+    ckRefreshOpenGUIs()
+
+# Chốt mùa giải: Tự động tất toán (miễn thuế), vinh danh cuối mùa & reset giá về giá gốc
+function ckCloseSeason(oldSeasonId: number, announce: boolean, force: boolean):
+    if {_force} is not true:
+        if {ck::last-closed-season} is {_oldSeasonId}:
+            stop
+    ckEnsureInitialized()
+    set {ck::closing-lock} to true
+    set {ck::last-closed-season} to {_oldSeasonId}
+
+    # 1) Gom toàn bộ UUID có cổ phần hoặc tên đã ghi nhận
+    delete {_allUUIDs::*}
+    loop {ck::names::*}:
+        set {_allUUIDs::%loop-index%} to true
+    loop {ck::holders::*}:
+        set {_allUUIDs::%loop-index%} to true
+
+    set {_codes::*} to ckCodes()
+    set {_settledCount} to 0
+    set {_settledTotal} to 0
+    loop {_allUUIDs::*}:
+        set {_u} to loop-index
+        set {_payout} to 0
+        set {_costBasis} to 0
+        set {_hasShares} to false
+        loop {_codes::*}:
+            set {_c} to loop-value-2
+            set {_qty} to {ck::shares::%{_u}%::%{_c}%} ? 0
+            if {_qty} > 0:
+                set {_hasShares} to true
+                set {_pNow} to {ck::price::%{_c}%} ? ckBasePrice({_c})
+                set {_avg} to {ck::avg::%{_u}%::%{_c}%} ? {_pNow}
+                add round({_qty} * {_pNow}) to {_payout}
+                add ({_qty} * {_avg}) to {_costBasis}
+        if {_hasShares} is true:
+            set {_forcedPnl} to round({_payout} - {_costBasis})
+            add {_forcedPnl} to {ck::season-realized-pnl::%{_u}%}
+            delete {ck::shares::%{_u}%::*}
+            delete {ck::avg::%{_u}%::*}
+            delete {ck::buy-lock-tick::%{_u}%::*}
+            delete {ck::buy-lock-until::%{_u}%::*}
+            delete {ck::session-bought::%{_u}%::*}
+            delete {ck::holders::%{_u}%}
+            add 1 to {_settledCount}
+            add {_payout} to {_settledTotal}
+            if {_payout} > 0:
+                set {_offP} to {_u} parsed as offline player
+                set {_ok} to ckSafeCredit({_offP}, {_payout}, "chungkhoan_season_settle", "Tất toán cuối Mùa #%{_oldSeasonId}% (miễn thuế)")
+                set {_onP} to {_u} parsed as player
+                if {_onP} is online:
+                    if {_ok} is true:
+                        send "{@prefix}&aĐã tự động tất toán toàn bộ cổ phiếu cuối Mùa #%{_oldSeasonId}% (miễn thuế): &e+%emFormatMoney({_payout})%$ &8| &7Lãi/Lỗ chốt: %ckSignedMoney({_forcedPnl})%" to {_onP}
+
+    # 2) Lập bảng Vinh Danh cuối mùa theo Lãi/Lỗ Đã Chốt Cả Mùa
+    delete {_pnlPool::*}
+    set {_worstUUID} to ""
+    set {_worstPnl} to 0
+    loop {ck::season-realized-pnl::*}:
+        set {_u} to loop-index
+        set {_v} to round(loop-value)
+        if {_v} > 0:
+            set {_pnlPool::%{_u}%} to {_v}
+        if {_v} < {_worstPnl}:
+            set {_worstPnl} to {_v}
+            set {_worstUUID} to {_u}
+
+    delete {_honorLines::*}
+    add "&6&l🏆 TỔNG KẾT & VINH DANH SÀN CHỨNG KHOÁN — MÙA #%{_oldSeasonId}%" to {_honorLines::*}
+    if {_settledCount} > 0:
+        add " &7Đã tự động tất toán (miễn thuế) &f%{_settledCount}% &7tài khoản • Tổng giá trị: &e%emFormatMoney({_settledTotal})%$" to {_honorLines::*}
+    else:
+        add " &7Không có cổ phần tồn đọng khi kết thúc mùa." to {_honorLines::*}
+
+    set {_rank} to 1
+    set {_hasWinner} to false
+    while {_rank} <= 3:
+        if size of {_pnlPool::*} <= 0:
+            stop loop
+        set {_topU} to ""
+        set {_topV} to 0
+        loop {_pnlPool::*}:
+            if loop-value > {_topV}:
+                set {_topV} to loop-value
+                set {_topU} to loop-index
+        if {_topU} is "":
+            stop loop
+        delete {_pnlPool::%{_topU}%}
+        set {_hasWinner} to true
+        if {_rank} is 1:
+            set {_medal} to "&6&l👑 #1 ĐẠI GIA MÙA"
+        else if {_rank} is 2:
+            set {_medal} to "&b&l🥈 #2"
+        else:
+            set {_medal} to "&e&l🥉 #3"
+        add " %{_medal}%: &f%ckPlayerLabel({_topU})% &8— %ckSignedMoney({_topV})% &7(lãi đã chốt)" to {_honorLines::*}
+        add 1 to {_rank}
+    if {_hasWinner} is false:
+        add " &7Đại Gia Mùa: &8Chưa có nhà đầu tư nào chốt lãi dương." to {_honorLines::*}
+
+    if {_worstUUID} is not "":
+        add " &c&l💀 PHÁ GIA CHI TỬ MÙA: &f%ckPlayerLabel({_worstUUID})% &8— %ckSignedMoney({_worstPnl})% &7(lỗ đã chốt)" to {_honorLines::*}
+    else:
+        add " &7Phá Gia Chi Tử Mùa: &8Không có nhà đầu tư nào thua lỗ!" to {_honorLines::*}
+
+    set {ck::last-season-id} to {_oldSeasonId}
+    delete {ck::last-season-honors::*}
+    loop {_honorLines::*}:
+        add loop-value to {ck::last-season-honors::*}
+
+    ckAuditLog("SEASON_CLOSE", "SYSTEM", "season=%{_oldSeasonId}% settled=%{_settledCount}% total=%{_settledTotal}% worst=%{_worstUUID}%:%{_worstPnl}%")
+
+    # 3) Broadcast vinh danh cuối mùa
+    if {_announce} is true:
+        if number of all players > 0:
+            send formatted "&6&m==================================================" to all players
+            loop {_honorLines::*}:
+                send formatted loop-value to all players
+            send formatted " &7Giá 6 mã cổ phần đã reset về &egiá gốc&7, sàn sẽ mở lại vào &engày 4/8 mùa mới (06:00)&7! Gõ <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&a&n[/ck]</click></hover>" to all players
+            send formatted "&6&m==================================================" to all players
+            play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.1 to all players
+
+    # 4) Reset toàn bộ giá & trạng thái mùa về giá gốc
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_base} to ckBasePrice({_c})
+        set {ck::price::%{_c}%} to {_base}
+        set {ck::prev-open::%{_c}%} to {_base}
+        set {ck::open::%{_c}%} to {_base}
+        set {ck::high::%{_c}%} to {_base}
+        set {ck::low::%{_c}%} to {_base}
+        set {ck::pressure::%{_c}%} to 0
+        set {ck::volume::%{_c}%} to 0
+        delete {ck::hist::%{_c}%::*}
+    set {ck::news-id} to 0
+    set {ck::news-ticks} to 0
+    set {ck::news-text} to ""
+    ckClearRumor()
+    set {ck::tick-count} to 0
+    add 1 to {ck::total-ticks}
+    delete {ck::holders::*}
+    delete {ck::season-realized-pnl::*}
+    delete {ck::session-pnl::*}
+    delete {ck::session-bought::*}
+    delete {ck::buy-lock-tick::*}
+    delete {ck::buy-lock-until::*}
+    delete {ck::closed-announced::*}
+    delete {ck::top-cache::*}
+    delete {ck::top-cache-at}
+    delete {ck::last-bulletin-1}
+    delete {ck::last-bulletin-2}
+    set {ck::season-id} to ckSeasonId()
+    set {ck::next-tick} to now
+    add {@tick-seconds} seconds to {ck::next-tick}
+    delete {ck::closing-lock}
+    ckRefreshOpenGUIs()
+
+function ckStepPrices(announceNews: boolean):
+    ckEnsureInitialized()
+    set {ck::next-tick} to now
+    add {@tick-seconds} seconds to {ck::next-tick}
+    add 1 to {ck::tick-count}
+    add 1 to {ck::total-ticks}
+    set {_newsId} to {ck::news-id} ? 0
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_old} to {ck::price::%{_c}%}
+        set {_prevPrice::%{_c}%} to {_old}
+        set {_base} to ckBasePrice({_c})
+        # 1) Biến động ngẫu nhiên cơ bản (-3.5% .. +3.5%)
+        set {_pct} to (random number between 0 and 7.0) - 3.5
+        # 2) Kéo nhẹ về giá gốc nếu lệch xa (tránh kẹt trần/sàn dài hạn)
+        set {_ratio} to {_old} / {_base}
+        if {_ratio} > 1.5:
+            subtract (random number between 0.7 and 2.3) from {_pct}
+        else if {_ratio} < 0.65:
+            add (random number between 0.7 and 2.3) to {_pct}
+        # 3) Cung – Cầu từ người chơi (giảm lực bơm: cần 500 CP mới đạt tối đa ±2.0%/nhịp, tắt nhanh 0.35x)
+        set {_press} to {ck::pressure::%{_c}%} ? 0
+        set {_pressBias} to max(0 - 2.0, min(2.0, {_press} / 250))
+        add {_pressBias} to {_pct}
+        set {ck::pressure::%{_c}%} to round({_press} * 0.35)
+        # 4) Dư chấn Tin tức bất ngờ
+        if {_newsId} > 0:
+            add ckNewsDelta({_newsId}, {_c}) to {_pct}
+        # 5) Liên kết nhẹ với sự kiện thế giới {em::active}
+        add ckWorldEventBias({_c}) to {_pct}
+        ckApplyPriceMove({_c}, {_pct})
+    # Giảm thời lượng tin tức hoặc kích hoạt tin bất ngờ mới
+    if {_newsId} > 0:
+        subtract 1 from {ck::news-ticks}
+        if ({ck::news-ticks} ? 0) <= 0:
+            set {ck::news-id} to 0
+            set {ck::news-ticks} to 0
+            set {ck::news-text} to ""
+    else:
+        chance of {@news-chance-tick}%:
+            ckTriggerNews(0, {_announceNews})
+    # Xác thực tin đồn đang chờ hoặc phát tin đồn mới (có đúng / sai)
+    if ({ck::rumor-id} ? 0) > 0:
+        subtract 1 from {ck::rumor-ticks}
+        if ({ck::rumor-ticks} ? 0) <= 0:
+            ckResolveRumor({_announceNews})
+    else:
+        chance of {@rumor-chance-tick}%:
+            ckTriggerRumor(0, "", {_announceNews})
+    ckRefreshOpenGUIs()
+    # Báo ngắn gọn biến động nhịp cho riêng người chơi đang nắm giữ cổ phiếu (không mua thì không hiện)
+    if {_announceNews} is true:
+        loop all players:
+            set {_hp} to loop-player
+            set {_hu} to uuid of {_hp}
+            set {_summary} to ""
+            loop {_codes::*}:
+                set {_hc} to loop-value-2
+                set {_hqty} to {ck::shares::%{_hu}%::%{_hc}%} ? 0
+                if {_hqty} > 0:
+                    set {_hOld} to {_prevPrice::%{_hc}%} ? {ck::price::%{_hc}%}
+                    set {_hNew} to {ck::price::%{_hc}%}
+                    set {_hPct} to ckPctChange({_hNew}, {_hOld})
+                    set {_hPart} to "&f%{_hc}% %ckFormatPct({_hPct})% &8(%emFormatMoney({_hNew})%$)"
+                    if {_summary} is "":
+                        set {_summary} to {_hPart}
+                    else:
+                        set {_summary} to "%{_summary}% &8| %{_hPart}%"
+            if {_summary} is not "":
+                send formatted "{@prefix}&7Nhịp #%{ck::tick-count}%: %{_summary}% <hover:show_text:'<yellow>Nhấp để mở Sàn Chứng Khoán'><click:run_command:'/ck'>&e&n[/ck]</click></hover>" to {_hp}
+
+# --- Danh mục & Giao dịch ---
+
+function ckPortfolioValue(uuid: text) :: number:
+    set {_total} to 0
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_qty} to {ck::shares::%{_uuid}%::%{_c}%} ? 0
+        if {_qty} > 0:
+            add ({_qty} * ({ck::price::%{_c}%} ? 0)) to {_total}
+    return round({_total})
+
+function ckPortfolioNetValue(uuid: text) :: number:
+    set {_total} to 0
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_qty} to {ck::shares::%{_uuid}%::%{_c}%} ? 0
+        if {_qty} > 0:
+            set {_gross} to round({_qty} * ({ck::price::%{_c}%} ? 0))
+            add max(0, {_gross} - ckSellTax({_gross})) to {_total}
+    return round({_total})
+
+function ckPortfolioCost(uuid: text) :: number:
+    set {_total} to 0
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_qty} to {ck::shares::%{_uuid}%::%{_c}%} ? 0
+        if {_qty} > 0:
+            set {_avg} to {ck::avg::%{_uuid}%::%{_c}%} ? 0
+            add ({_qty} * {_avg}) to {_total}
+    return round({_total})
+
+function ckBuy(p: player, code: text, qty: number):
+    ckEnsureInitialized()
+    if {_qty} <= 0:
+        stop
+    if ckIsMarketOpen() is false:
+        send "{@prefix}&cSàn đang %ckClosedReasonText()%! Mở cửa lại sau &e%ckFormatClock(ckSecondsToOpen())%&c." to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_uuid} to uuid of {_p}
+    set {ck::names::%{_uuid}%} to name of {_p}
+    set {_owned} to {ck::shares::%{_uuid}%::%{_code}%} ? 0
+    if {_owned} + {_qty} > {@max-shares-per-stock}:
+        send "{@prefix}&cBạn chỉ được nắm giữ tối đa &e%emFormatMoney({@max-shares-per-stock})% &ccổ phần mã &f%{_code}%&c!" to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_boughtSession} to {ck::session-bought::%{_uuid}%::%{_code}%} ? 0
+    if {_boughtSession} + {_qty} > {@session-buy-cap-per-stock}:
+        set {_remain} to max(0, {@session-buy-cap-per-stock} - {_boughtSession})
+        send "{@prefix}&cĐã đạt hạn mức mua phiên này cho &f%{_code}%&c! Còn lại: &e%{_remain}%/%emFormatMoney({@session-buy-cap-per-stock})% CP&c." to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_price} to {ck::price::%{_code}%}
+    set {_gross} to round({_price} * {_qty})
+    set {_fee} to ckBuyTax({_gross})
+    set {_totalCost} to {_gross} + {_fee}
+    if (balance of {_p}) < {_totalCost}:
+        send "{@prefix}&cKhông đủ tiền! Cần &e%emFormatMoney({_totalCost})%$ &8(gồm phí mua %emFormatMoney({_fee})%$) &cđể mua &f%{_qty}% %{_code}%&c." to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    if emTryCharge({_p}, {_totalCost}, "chungkhoan_buy") is not true:
+        send "{@prefix}&cGiao dịch chưa thành công (ví chưa bị trừ), vui lòng thử lại." to {_p}
+        stop
+    set {_oldAvg} to {ck::avg::%{_uuid}%::%{_code}%} ? 0
+    set {_newQty} to {_owned} + {_qty}
+    # Giữ 2 chữ số thập phân cho giá vốn TB (bao gồm phí mua) để tránh sai số khi mua lẻ
+    set {_newAvgRaw} to (({_owned} * {_oldAvg}) + {_totalCost}) / {_newQty}
+    set {_newAvg} to round({_newAvgRaw} * 100) / 100
+    set {ck::shares::%{_uuid}%::%{_code}%} to {_newQty}
+    if ({ck::shares::%{_uuid}%::%{_code}%} ? -1) is not {_newQty}:
+        ckAuditLog("BUY_ROLLBACK", name of {_p}, "%{_code}% | qty=%{_qty}% cost=%{_totalCost}%")
+        ckSafeCredit({_p}, {_totalCost}, "chungkhoan_refund", "Hoàn tiền lỗi ghi cổ phần %{_qty}%x %{_code}%")
+        stop
+    set {ck::avg::%{_uuid}%::%{_code}%} to {_newAvg}
+    set {ck::holders::%{_uuid}%} to true
+    set {ck::buy-lock-tick::%{_uuid}%::%{_code}%} to {ck::total-ticks} ? 0
+    set {ck::buy-lock-until::%{_uuid}%::%{_code}%} to (unix timestamp of now) + {@sell-cooldown-seconds}
+    add {_qty} to {ck::session-bought::%{_uuid}%::%{_code}%}
+    add {_qty} to {ck::volume::%{_code}%}
+    set {_press} to ({ck::pressure::%{_code}%} ? 0) + {_qty}
+    set {ck::pressure::%{_code}%} to min({@pressure-cap}, {_press})
+    ckAuditLog("BUY", name of {_p}, "%{_code}% | qty=%{_qty}% price=%{_price}% fee=%{_fee}% total=%{_totalCost}% owned=%{_newQty}%")
+    send "{@prefix}&aĐã mua &f%{_qty}%x %ckName({_code})% &7(%{_code}%) giá &e%emFormatMoney({_price})%$/CP &8| &7Tổng: &c-%emFormatMoney({_totalCost})%$ &8(phí %emFormatMoney({_fee})%$) &8| &7Giữ: &f%{_newQty}% CP" to {_p}
+    play sound "entity.experience_orb.pickup" with volume 0.7 and pitch 1.3 to {_p}
+
+function ckSell(p: player, code: text, qty: number):
+    ckEnsureInitialized()
+    if {_qty} <= 0:
+        stop
+    if ckIsMarketOpen() is false:
+        send "{@prefix}&cSàn đang %ckClosedReasonText()%! Mở cửa lại sau &e%ckFormatClock(ckSecondsToOpen())%&c." to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_uuid} to uuid of {_p}
+    set {ck::names::%{_uuid}%} to name of {_p}
+    set {_owned} to {ck::shares::%{_uuid}%::%{_code}%} ? 0
+    if {_owned} <= 0:
+        send "{@prefix}&cBạn chưa sở hữu cổ phần mã &f%{_code}%&c!" to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_lockSec} to ckSellLockSeconds({_uuid}, {_code})
+    if {_lockSec} > 0:
+        send "{@prefix}&e⏳ Mã &f%{_code}% &eđang khóa bán T+1! Phải chờ qua 1 nhịp giá kế tiếp (&f%{_lockSec}%s&e)." to {_p}
+        play sound "entity.villager.no" with volume 0.7 and pitch 1 to {_p}
+        stop
+    set {_sellQty} to min({_owned}, {_qty})
+    set {_price} to {ck::price::%{_code}%}
+    set {_gross} to round({_price} * {_sellQty})
+    set {_tax} to ckSellTax({_gross})
+    set {_net} to max(0, {_gross} - {_tax})
+    set {_avg} to {ck::avg::%{_uuid}%::%{_code}%} ? {_price}
+    set {_pnl} to round({_net} - ({_avg} * {_sellQty}))
+    set {_left} to {_owned} - {_sellQty}
+    # Trừ cổ phần TRƯỚC khi cộng tiền (chống bán trùng)
+    if {_left} <= 0:
+        delete {ck::shares::%{_uuid}%::%{_code}%}
+        delete {ck::avg::%{_uuid}%::%{_code}%}
+        delete {ck::buy-lock-tick::%{_uuid}%::%{_code}%}
+        delete {ck::buy-lock-until::%{_uuid}%::%{_code}%}
+        if ckPortfolioValue({_uuid}) <= 0:
+            delete {ck::holders::%{_uuid}%}
+    else:
+        set {ck::shares::%{_uuid}%::%{_code}%} to {_left}
+    add {_pnl} to {ck::session-pnl::%{_uuid}%}
+    add {_pnl} to {ck::season-realized-pnl::%{_uuid}%}
+    add {_sellQty} to {ck::volume::%{_code}%}
+    set {_press} to ({ck::pressure::%{_code}%} ? 0) - {_sellQty}
+    set {ck::pressure::%{_code}%} to max(0 - {@pressure-cap}, {_press})
+    emLogEco({_p}, "OUT", {_tax}, "chungkhoan_tax")
+    ckAuditLog("SELL", name of {_p}, "%{_code}% | qty=%{_sellQty}% price=%{_price}% tax=%{_tax}% net=%{_net}% pnl=%{_pnl}% left=%{_left}%")
+    set {_credited} to ckSafeCredit({_p}, {_net}, "chungkhoan_sell", "Bán %{_sellQty}%x %{_code}%")
+    if {_credited} is true:
+        send "{@prefix}&6Đã bán &f%{_sellQty}%x %ckName({_code})% &7(%{_code}%) giá &e%emFormatMoney({_price})%$/CP &8| &7Nhận: &a+%emFormatMoney({_net})%$ &8(thuế %emFormatMoney({_tax})%$) &8| &7Lãi/Lỗ: %ckSignedMoney({_pnl})%" to {_p}
+        play sound "block.note_block.chime" with volume 0.7 and pitch 1.35 to {_p}
+    else:
+        send "{@prefix}&6Đã khớp bán &f%{_sellQty}%x %{_code}%&6, &a+%emFormatMoney({_net})%$ &eđang được giữ an toàn tại &b/ck nhantien&e!" to {_p}
+
+# --- Giao diện Bảng Điện Tử ---
+
+function ckRender(p: player, gui: inventory):
+    ckEnsureInitialized()
+    set {_uuid} to uuid of {_p}
+    set {ck::names::%{_uuid}%} to name of {_p}
+    set {_isOpen} to ckIsMarketOpen()
+    set {_dark} to 1 of black stained glass pane named " "
+    set {_gold} to 1 of yellow stained glass pane named " "
+    set {_accent} to 1 of orange stained glass pane named " "
+    loop integers from 0 to 44:
+        set slot loop-value of {_gui} to {_dark}
+    loop 0, 1, 7, 8, 9, 17, 18, 26, 27, 35, 37 and 43:
+        set slot loop-value of {_gui} to {_gold}
+    loop 2, 6, 20, 24, 39 and 41:
+        set slot loop-value of {_gui} to {_accent}
+
+    # Slot 4: Thông tin phiên giao dịch & giờ mở/đóng cửa
+    set {_curSeasonDay} to ckSeasonPha() + 1
+    set {_sessionItem} to 1 of clock named "&e&l✦  PHIÊN #%{ck::session-day}% &8(Mùa #%{ck::season-id} ? 1% • Ngày %{_curSeasonDay}%/8)  ✦"
+    if {_isOpen} is true:
+        set lore of {_sessionItem} to "&7Trạng thái: &a&lMỞ CỬA &8(06:00–18:00 • ngày 4–8/8)", "&7Giờ game hiện tại: &f%ckMarketClockText()%", "&7Cập nhật giá sau: &b%ckFormatClock(ckSecondsLeft())% &8(mỗi {@tick-seconds}s)", "&7Biên độ Trần / Sàn: &a±{@session-band-pct}%% &7so với mở phiên", "&7Phí mua / Thuế bán: &c{@buy-tax-pct}%% &8/ &c{@sell-tax-pct}%%", "&7Số nhịp trong phiên: &f%{ck::tick-count} ? 0%" and "&8▸ Click để làm mới bảng điện"
+    else:
+        set lore of {_sessionItem} to "&7Trạng thái: &c&lĐÃ ĐÓNG CỬA &8(%ckClosedReasonText()%)", "&7Giờ game hiện tại: &f%ckMarketClockText()%", "&7Mở cửa lại sau: &e%ckFormatClock(ckSecondsToOpen())%", "&7Sàn mở 06:00–18:00 (ngày 4–8/8), tất toán cuối ngày 8.", "&7Biên độ: &a±{@session-band-pct}%% &8| &7Mua/Bán: &c{@buy-tax-pct}%%/{@sell-tax-pct}%%" and "&8▸ Click để làm mới bảng điện"
+    set slot 4 of {_gui} to {_sessionItem}
+
+    # Slot 22: Tin tức thị trường (chỉ hiện cho người đang giữ mã bị ảnh hưởng)
+    set {_newsItem} to 1 of paper named "&d&l✧  BẢN TIN THỊ TRƯỜNG  ✧"
+    delete {_newsLore::*}
+    if ckPlayerOwnsAnyStock({_uuid}) is false:
+        add "&7Bạn chưa nắm giữ mã cổ phần nào." to {_newsLore::*}
+        add "&8Mua cổ phiếu để nhận tin nóng & tin đồn riêng!" to {_newsLore::*}
+    else:
+        if ({ck::news-id} ? 0) > 0:
+            set {_ownedHint} to ckPlayerOwnedCodesForNews({_uuid}, {ck::news-id})
+            if {_ownedHint} is not "":
+                add "&d&lTin nóng: &f%{ck::news-text}%" to {_newsLore::*}
+                add "&7Mã của bạn: %{_ownedHint}% &8(còn %{ck::news-ticks}% nhịp)" to {_newsLore::*}
+        if ({ck::rumor-id} ? 0) > 0:
+            set {_rCode} to {ck::rumor-code} ? ""
+            if ({ck::shares::%{_uuid}%::%{_rCode}%} ? 0) > 0:
+                add "&e&l? Tin đồn [%{_rCode}%]: &f%{ck::rumor-text}%" to {_newsLore::*}
+                add "&7Chưa kiểm chứng — xác thực sau &e%{ck::rumor-ticks}% nhịp" to {_newsLore::*}
+        if size of {_newsLore::*} is 0:
+            add "&7Các mã bạn đang giữ hiện chưa có tin mới." to {_newsLore::*}
+    add "" to {_newsLore::*}
+    add "&a▲ Xanh lá &7: Tăng giá so với đầu phiên" to {_newsLore::*}
+    add "&c▼ Đỏ &7: Giảm giá so với đầu phiên" to {_newsLore::*}
+    add "&e▬ Vàng &7: Đứng giá" to {_newsLore::*}
+    set lore of {_newsItem} to {_newsLore::*}
+    set slot 22 of {_gui} to {_newsItem}
+
+    # 6 mã cổ phần
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_slot} to ckSlotForCode({_c})
+        set {_price} to {ck::price::%{_c}%}
+        set {_open} to {ck::open::%{_c}%}
+        set {_floor} to ckSessionFloor({_c})
+        set {_cap} to ckSessionCap({_c})
+        set {_pct} to ckPctChange({_price}, {_open})
+        set {_col} to ckTrendColor({_price}, {_open})
+        set {_sym} to ckTrendSymbol({_price}, {_open})
+        set {_owned} to {ck::shares::%{_uuid}%::%{_c}%} ? 0
+        set {_avg} to {ck::avg::%{_uuid}%::%{_c}%} ? 0
+        set {_boughtSession} to {ck::session-bought::%{_uuid}%::%{_c}%} ? 0
+        set {_lockSec} to ckSellLockSeconds({_uuid}, {_c})
+        set {_buy1Gross} to {_price}
+        set {_buy1Cost} to {_buy1Gross} + ckBuyTax({_buy1Gross})
+        set {_buy100Gross} to {_price} * 100
+        set {_buy100Cost} to {_buy100Gross} + ckBuyTax({_buy100Gross})
+        set {_sell1Gross} to {_price}
+        set {_sell1Net} to max(0, {_sell1Gross} - ckSellTax({_sell1Gross}))
+        set {_sell100Gross} to {_price} * 100
+        set {_sell100Net} to max(0, {_sell100Gross} - ckSellTax({_sell100Gross}))
+
+        set {_it} to ckIcon({_c})
+        set name of {_it} to "%{_sym}% %{_col}%&l%ckName({_c})% &8(&f%{_c}%&8)"
+        delete {_lore::*}
+        add "&8%ckSector({_c})%" to {_lore::*}
+        add "" to {_lore::*}
+        add "&7Giá hiện tại: &e&l%emFormatMoney({_price})%$ &8| %ckFormatPct({_pct})%" to {_lore::*}
+        add "&7Mở phiên: &f%emFormatMoney({_open})%$ &8| &7KL: &f%emFormatMoney({ck::volume::%{_c}%} ? 0)% CP" to {_lore::*}
+        add "&7Sàn / Trần: &c%emFormatMoney({_floor})%$ &8— &a%emFormatMoney({_cap})%$" to {_lore::*}
+        add "&7Cao / Thấp phiên: &a%emFormatMoney({ck::high::%{_c}%} ? {_price})%$ &8/ &c%emFormatMoney({ck::low::%{_c}%} ? {_price})%$" to {_lore::*}
+        add "&7Xu hướng gần đây: %ckHistoryLine({_c})%" to {_lore::*}
+        if {_price} >= {_cap}:
+            add "&6&l★ CHẠM TRẦN PHIÊN" to {_lore::*}
+        else if {_price} <= {_floor}:
+            add "&c&l✖ CHẠM SÀN PHIÊN" to {_lore::*}
+        if ({ck::news-id} ? 0) > 0:
+            if ckNewsAffects({ck::news-id}, {_c}) is true:
+                add "&d✦ Đang chịu tác động Tin Nóng!" to {_lore::*}
+        if ({ck::rumor-id} ? 0) > 0:
+            if {ck::rumor-code} is {_c}:
+                add "&e? Đang có Tin Đồn (chưa kiểm chứng)!" to {_lore::*}
+        add "" to {_lore::*}
+        if {_owned} > 0:
+            set {_estGross} to round({_owned} * {_price})
+            set {_estNet} to max(0, {_estGross} - ckSellTax({_estGross}))
+            set {_pnl} to round({_estNet} - ({_owned} * {_avg}))
+            set {_pnlPct} to ckPctChange({_estNet}, ({_owned} * {_avg}))
+            add "&7Đang giữ: &b%{_owned}% CP &8(vốn TB: &f%emFormatMoney({_avg})%$&8)" to {_lore::*}
+            add "&7Lãi/Lỗ sau thuế: %ckSignedMoney({_pnl})% &8(%ckFormatPct({_pnlPct})%&8)" to {_lore::*}
+        else:
+            add "&7Đang giữ: &80 CP" to {_lore::*}
+        add "&7Mua phiên này: &f%emFormatMoney({_boughtSession})%/%emFormatMoney({@session-buy-cap-per-stock})% CP" to {_lore::*}
+        if {_lockSec} > 0:
+            add "&c⏳ Khóa bán T+1: &fchờ qua 1 nhịp (còn %{_lockSec}%s)" to {_lore::*}
+        add "" to {_lore::*}
+        if {_isOpen} is true:
+            add "&a▸ Click Trái: &fMua 1 CP &7(-%emFormatMoney({_buy1Cost})%$)" to {_lore::*}
+            add "&a▸ Shift + Trái: &fMua 100 CP &7(-%emFormatMoney({_buy100Cost})%$)" to {_lore::*}
+            add "&c▸ Click Phải: &fBán 1 CP &7(+%emFormatMoney({_sell1Net})%$)" to {_lore::*}
+            add "&c▸ Shift + Phải: &fBán 100 CP &7(+%emFormatMoney({_sell100Net})%$)" to {_lore::*}
+            if {_owned} > 0:
+                set {_sellAllGross} to round({_owned} * {_price})
+                set {_sellAllNet} to max(0, {_sellAllGross} - ckSellTax({_sellAllGross}))
+                add "&c▸ Ctrl + Q: &fBán HẾT %{_owned}% CP &7(+%emFormatMoney({_sellAllNet})%$)" to {_lore::*}
+            else:
+                add "&8▸ Ctrl + Q: Bán HẾT (chưa có CP)" to {_lore::*}
+        else:
+            add "&c✖ Sàn đang %ckClosedReasonText()%" to {_lore::*}
+            add "&7Mở lại sau: &e%ckFormatClock(ckSecondsToOpen())%" to {_lore::*}
+        set lore of {_it} to {_lore::*}
+        set slot {_slot} of {_gui} to {_it}
+
+    # Hàng cuối: Tiện ích
+    set slot 36 of {_gui} to 1 of sunflower named "&a&l↻ Làm Mới Bảng Điện" with lore "&7Cập nhật giá & số dư mới nhất."
+    set slot 37 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set {_netVal} to ckPortfolioNetValue({_uuid})
+    set {_cost} to ckPortfolioCost({_uuid})
+    set {_portPnl} to {_netVal} - {_cost}
+    set {_seasonPnl} to round({ck::season-realized-pnl::%{_uuid}%} ? 0)
+    set {_escrow} to round({ck::escrow::%{_uuid}%} ? 0)
+    delete {_portLore::*}
+    add "&7Giá trị thực nhận (sau thuế): &e%emFormatMoney({_netVal})%$" to {_portLore::*}
+    add "&7Tổng giá vốn: &f%emFormatMoney({_cost})%$" to {_portLore::*}
+    add "&7Lãi/Lỗ tạm tính (sau thuế): %ckSignedMoney({_portPnl})%" to {_portLore::*}
+    add "&7Lãi/Lỗ đã chốt mùa này: %ckSignedMoney({_seasonPnl})%" to {_portLore::*}
+    if {_escrow} > 0:
+        add "&e⚠ Quỹ Bảo Hiểm Sàn: &a%emFormatMoney({_escrow})%$ &8(/ck nhantien)" to {_portLore::*}
+    add "&8▸ Click để xem chi tiết trên chat" to {_portLore::*}
+    set slot 38 of {_gui} to 1 of emerald named "&b&lDanh Mục Của Bạn" with lore {_portLore::*}
+    set slot 40 of {_gui} to 1 of gold ingot named "&6&lVí Của Bạn  &e%emFormatMoney(balance of {_p})%$" with lore "&7Phí mua: &c{@buy-tax-pct}%% &8| &7Thuế bán: &c{@sell-tax-pct}%%", "&7Hạn mức mua/phiên: &f%emFormatMoney({@session-buy-cap-per-stock})% CP/mã", "&7Trần nắm giữ: &f%emFormatMoney({@max-shares-per-stock})% CP/mã" and "&7Khóa bán T+1: &eChờ qua 1 nhịp ({@tick-seconds}s/nhịp)"
+    set slot 42 of {_gui} to 1 of golden helmet named "&e&lBảng Xếp Hạng" with lore "&7Top Đại Gia chốt lãi Mùa & giá trị danh mục." and "&8▸ Click để hiển thị trên chat"
+    set slot 44 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+
+function openChungKhoanGUI(p: player):
+    ckEnsureInitialized()
+    set {_gui} to chest inventory with 5 rows named "{@gui-title}"
+    ckRender({_p}, {_gui})
+    open {_gui} to {_p}
+
+function ckShowPortfolio(p: player):
+    ckEnsureInitialized()
+    set {_uuid} to uuid of {_p}
+    send "&6&m--------------------------------------------------" to {_p}
+    send "{@prefix}&e&lDANH MỤC CỦA BẠN &8(Phiên #%{ck::session-day}% | Mùa #%{ck::season-id} ? 1%)" to {_p}
+    set {_hasAny} to false
+    set {_codes::*} to ckCodes()
+    loop {_codes::*}:
+        set {_c} to loop-value
+        set {_qty} to {ck::shares::%{_uuid}%::%{_c}%} ? 0
+        if {_qty} > 0:
+            set {_hasAny} to true
+            set {_price} to {ck::price::%{_c}%}
+            set {_avg} to {ck::avg::%{_uuid}%::%{_c}%} ? {_price}
+            set {_gross} to round({_qty} * {_price})
+            set {_net} to max(0, {_gross} - ckSellTax({_gross}))
+            set {_pnl} to round({_net} - ({_qty} * {_avg}))
+            send " &7• &f%ckName({_c})% (%{_c}%): &b%{_qty}% CP &8| &7Giá: &e%emFormatMoney({_price})%$ &8| &7Vốn: &f%emFormatMoney({_avg})%$ &8| &7Lãi/Lỗ sau thuế: %ckSignedMoney({_pnl})%" to {_p}
+    if {_hasAny} is false:
+        send " &7Bạn chưa nắm giữ cổ phần nào. Gõ &a/ck &7để bắt đầu đầu tư!" to {_p}
+    else:
+        send " &7Tổng thực nhận (sau thuế): &e%emFormatMoney(ckPortfolioNetValue({_uuid}))%$ &8| &7Vốn: &f%emFormatMoney(ckPortfolioCost({_uuid}))%$" to {_p}
+    send " &7Lãi/Lỗ phiên này: %ckSignedMoney({ck::session-pnl::%{_uuid}%} ? 0)% &8| &7Cả mùa: %ckSignedMoney({ck::season-realized-pnl::%{_uuid}%} ? 0)%" to {_p}
+    if ({ck::escrow::%{_uuid}%} ? 0) > 0:
+        send " &e⚠ Quỹ Bảo Hiểm Sàn đang giữ: &a%emFormatMoney({ck::escrow::%{_uuid}%})%$ &8— gõ &f/ck nhantien &8để nhận!" to {_p}
+    send "&6&m--------------------------------------------------" to {_p}
+
+function ckBuildTopLines() :: texts:
+    ckEnsureInitialized()
+    set {_nowTs} to unix timestamp of now
+    if {ck::top-cache-at} is set:
+        if ({_nowTs} - {ck::top-cache-at}) < {@top-cache-seconds}:
+            if size of {ck::top-cache::*} > 0:
+                return {ck::top-cache::*}
+
+    delete {_lines::*}
+    add "&6&m--------------------------------------------------" to {_lines::*}
+    add "{@prefix}&e&lBXH MÙA #%{ck::season-id} ? 1% &8(Lãi đã chốt cả mùa)" to {_lines::*}
+
+    delete {_pnlVals::*}
+    loop {ck::season-realized-pnl::*}:
+        set {_v} to round(loop-value)
+        if {_v} > 0:
+            set {_pnlVals::%loop-index%} to {_v}
+    if size of {_pnlVals::*} <= 0:
+        add " &7Chưa có ai chốt lãi dương trong mùa này." to {_lines::*}
+    else:
+        set {_rank} to 1
+        while {_rank} <= 10:
+            if size of {_pnlVals::*} <= 0:
+                stop loop
+            set {_bestUUID} to ""
+            set {_bestVal} to -1
+            loop {_pnlVals::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestUUID} to loop-index
+            if {_bestUUID} is "":
+                stop loop
+            delete {_pnlVals::%{_bestUUID}%}
+            add " &e#%{_rank}% &f%ckPlayerLabel({_bestUUID})% &8— %ckSignedMoney({_bestVal})%" to {_lines::*}
+            add 1 to {_rank}
+
+    add "&7&lTop Giá Trị Cổ Phiếu Đang Cầm:" to {_lines::*}
+    delete {_vals::*}
+    loop {ck::holders::*}:
+        set {_uuid} to loop-index
+        set {_v} to ckPortfolioValue({_uuid})
+        if {_v} > 0:
+            set {_vals::%{_uuid}%} to {_v}
+    if size of {_vals::*} <= 0:
+        add " &7Chưa có ai nắm giữ cổ phần." to {_lines::*}
+    else:
+        set {_rank} to 1
+        while {_rank} <= 5:
+            if size of {_vals::*} <= 0:
+                stop loop
+            set {_bestUUID} to ""
+            set {_bestVal} to -1
+            loop {_vals::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestUUID} to loop-index
+            if {_bestUUID} is "":
+                stop loop
+            delete {_vals::%{_bestUUID}%}
+            add " &b#%{_rank}% &f%ckPlayerLabel({_bestUUID})% &8— &e%emFormatMoney({_bestVal})%$" to {_lines::*}
+            add 1 to {_rank}
+
+    add "&6&m--------------------------------------------------" to {_lines::*}
+    delete {ck::top-cache::*}
+    loop {_lines::*}:
+        add loop-value to {ck::top-cache::*}
+    set {ck::top-cache-at} to {_nowTs}
+    return {_lines::*}
+
+# --- Sự kiện vòng đời & GUI ---
+
+on load:
+    delete {ck::closing-lock}
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+    ckEnsureInitialized()
+    send "&a[Chứng Khoán] Đã nạp Sàn Chứng Khoán (6 mã: GO, THEP, DAQUY, VAILUA, THUCPHAM, THUOC | phiên #%{ck::session-day}%, mùa #%{ck::season-id} ? 1%, nhịp {@tick-seconds}s)." to console
+
+on unload:
+    delete {ck::closing-lock}
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+on join:
+    wait 2 seconds
+    if player is online:
+        ckDeliverEscrow(player)
+
+every 5 seconds:
+    # Chốt an toàn: không tự chốt phiên giả khi EventManager đang reload làm {em::day} rỗng
+    if {em::day} is not set:
+        stop
+    if {ck::closing-lock} is true:
+        stop
+    ckEnsureInitialized()
+    # Đồng bộ đổi mùa theo {em::day} (mỗi 8 ngày = 1 mùa)
+    set {_curCalcSeason} to ckSeasonId()
+    if {ck::season-id} is set:
+        if {ck::season-id} is not {_curCalcSeason}:
+            if {ck::last-closed-season} is {ck::season-id}:
+                set {ck::season-id} to {_curCalcSeason}
+            else:
+                ckCloseSeason({ck::season-id}, true, false)
+                stop
+    set {_day} to ckMarketDay()
+    set {_curSeasonId} to {ck::season-id} ? {_curCalcSeason}
+    # 3 ngày đầu mùa (Pha 0–2): nghỉ hoàn toàn & đảm bảo mùa trước đã tất toán
+    if ckIsSeasonDayOpen() is false:
+        if {ck::last-closed-season} is not {_curSeasonId}:
+            if {ck::session-day} is set:
+                if {ck::closed-announced::%{ck::session-day}%} is not true:
+                    if size of {ck::session-pnl::*} > 0:
+                        ckAnnounceSessionSummary({ck::session-day}, true)
+            if {ck::last-closed-season} is not ({_curSeasonId} - 1):
+                if {_curSeasonId} > 1:
+                    ckCloseSeason({_curSeasonId} - 1, true, false)
+        set {ck::session-day} to {_day}
+        set {ck::next-tick} to now
+        add {@tick-seconds} seconds to {ck::next-tick}
+        stop
+    if {_day} is not {ck::session-day}:
+        ckRolloverSession({_day}, true)
+        stop
+    # Giờ nghỉ phiên (18:00 → 06:00): khóa giao dịch, tổng kết phiên 1 lần & tất toán cuối Pha 7 (ngày 8/8)
+    if ckIsMarketOpen() is false:
+        if {ck::last-closed-season} is not {_curSeasonId}:
+            if {ck::closed-announced::%{ck::session-day}%} is not true:
+                ckAnnounceSessionSummary({ck::session-day}, true)
+            if ckSeasonPha() is {@open-end-pha}:
+                ckCloseSeason({_curSeasonId}, true, false)
+        set {ck::next-tick} to now
+        add {@tick-seconds} seconds to {ck::next-tick}
+        stop
+    if now >= {ck::next-tick}:
+        set {_tickEmpty} to {@tick-when-empty}
+        if {_tickEmpty} is true:
+            ckStepPrices(true)
+        else if number of all players > 0:
+            ckStepPrices(true)
+        else:
+            set {ck::next-tick} to now
+            add {@tick-seconds} seconds to {ck::next-tick}
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+on inventory click:
+    if name of player's current inventory is not "{@gui-title}":
+        stop
+    cancel event
+    if clicked inventory is not set:
+        stop
+    if clicked inventory is player's inventory:
+        stop
+    set {_uuid} to uuid of player
+    set {_nowTs} to unix timestamp of now
+    if {ck::click-cd::%{_uuid}%} is set:
+        if ({_nowTs} - {ck::click-cd::%{_uuid}%}) < 0.25:
+            stop
+    set {ck::click-cd::%{_uuid}%} to {_nowTs}
+    set {_slot} to index of event-slot
+    if {_slot} is 44:
+        close inventory of player
+        stop
+    if {_slot} is 4 or 36:
+        ckRender(player, player's current inventory)
+        play sound "ui.button.click" with volume 0.5 and pitch 1.2 to player
+        stop
+    if {_slot} is 37:
+        close inventory of player
+        wait 1 tick
+        make player execute command "/sukien"
+        stop
+    if {_slot} is 38:
+        close inventory of player
+        ckShowPortfolio(player)
+        stop
+    if {_slot} is 42:
+        close inventory of player
+        loop ckBuildTopLines():
+            send loop-value to player
+        stop
+    set {_code} to ckCodeForSlot({_slot})
+    if {_code} is "":
+        stop
+    if click type is left mouse button with shift:
+        ckBuy(player, {_code}, 100)
+    else if click type is left mouse button:
+        ckBuy(player, {_code}, 1)
+    else if click type is right mouse button with shift:
+        ckSell(player, {_code}, 100)
+    else if click type is right mouse button:
+        ckSell(player, {_code}, 1)
+    else if click type is drop key with control:
+        set {_owned} to {ck::shares::%{_uuid}%::%{_code}%} ? 0
+        if {_owned} <= 0:
+            send "{@prefix}&cBạn chưa sở hữu cổ phần mã &f%{_code}%&c!" to player
+            play sound "entity.villager.no" with volume 0.7 and pitch 1 to player
+            stop
+        ckSell(player, {_code}, {_owned})
+    else:
+        stop
+    ckRender(player, player's current inventory)
+
+# --- Lệnh người chơi & Quản trị ---
+
+# Chuyển hướng /ck, /sandautu, /dautu sang /chungkhoan để tránh EssentialsX (/createkit) chiếm alias /ck
+on command:
+    if command is "ck" or "sandautu" or "dautu":
+        cancel event
+        set {_parts::*} to full command split at " "
+        set {_args} to ""
+        loop {_parts::*}:
+            if loop-index is not "1":
+                set {_args} to "%{_args}% %loop-value%"
+        if sender is a player:
+            make player execute command "chungkhoan%{_args}%"
+        else:
+            execute console command "chungkhoan%{_args}%"
+
+command /chungkhoan [<text>] [<text>] [<text>] [<text>]:
+    trigger:
+        if arg-1 is not set:
+            if sender is a player:
+                openChungKhoanGUI(player)
+            else:
+                send "{@prefix}&eDùng /ck top | /ck tintuc | /ck admin ..."
+            stop
+        set {_sub} to arg-1 in lower case
+        if {_sub} is "top" or "bxh":
+            loop ckBuildTopLines():
+                send loop-value
+            stop
+        if {_sub} is "danhmuc" or "tui" or "portfolio":
+            if sender is a player:
+                ckShowPortfolio(player)
+            else:
+                send "{@prefix}&cChỉ người chơi mới có danh mục cá nhân."
+            stop
+        if {_sub} is "nhantien" or "escrow" or "claim":
+            if sender is a player:
+                set {_uuid} to uuid of player
+                if ({ck::escrow::%{_uuid}%} ? 0) <= 0:
+                    send "{@prefix}&7Quỹ Bảo Hiểm Sàn hiện không có khoản tiền chờ nhận nào của bạn." to player
+                else:
+                    ckDeliverEscrow(player)
+            else:
+                send "{@prefix}&cChỉ người chơi mới nhận tiền từ Quỹ Bảo Hiểm Sàn."
+            stop
+        if {_sub} is "tintuc" or "news":
+            ckEnsureInitialized()
+            send "&6&m--------------------------------------------------" to sender
+            send "{@prefix}&e&lBẢN TIN THỊ TRƯỜNG &8(Phiên #%{ck::session-day}% | Mùa #%{ck::season-id} ? 1%)" to sender
+            if ckIsMarketOpen() is true:
+                set {_tSeasonDay} to ckSeasonPha() + 1
+                send " &7Trạng thái: &aMỞ CỬA &8(06:00–18:00 • Ngày %{_tSeasonDay}%/8, hiện tại %ckMarketClockText()%)" to sender
+            else:
+                send " &7Trạng thái: &cĐÓNG CỬA &8(%ckClosedReasonText()% • mở lại sau %ckFormatClock(ckSecondsToOpen())%)" to sender
+            set {_isAdminView} to false
+            if sender is not a player:
+                set {_isAdminView} to true
+            else if sender has permission "{@admin-perm}":
+                set {_isAdminView} to true
+            if {_isAdminView} is true:
+                if ({ck::news-id} ? 0) > 0:
+                    send " &dTin nóng: &f%{ck::news-text}% &8(%ckNewsHint({ck::news-id})%&8, còn %{ck::news-ticks}% nhịp)" to sender
+                else:
+                    send " &7Hiện chưa có tin nóng đột biến." to sender
+                if ({ck::rumor-id} ? 0) > 0:
+                    send " &e? Tin đồn [%{ck::rumor-code}%]: &f%{ck::rumor-text}% &8(xác thực sau %{ck::rumor-ticks}% nhịp)" to sender
+            else if ckPlayerOwnsAnyStock(uuid of player) is false:
+                send " &7Bạn chưa mua cổ phiếu nào — mua để theo dõi tin tức riêng." to sender
+            else:
+                set {_shownAny} to false
+                if ({ck::news-id} ? 0) > 0:
+                    set {_ownedHint} to ckPlayerOwnedCodesForNews(uuid of player, {ck::news-id})
+                    if {_ownedHint} is not "":
+                        send " &dTin nóng: &f%{ck::news-text}% &8(%{_ownedHint}%&8, còn %{ck::news-ticks}% nhịp)" to sender
+                        set {_shownAny} to true
+                if ({ck::rumor-id} ? 0) > 0:
+                    set {_rCode} to {ck::rumor-code} ? ""
+                    if ({ck::shares::%uuid of player%::%{_rCode}%} ? 0) > 0:
+                        send " &e? Tin đồn [%{_rCode}%]: &f%{ck::rumor-text}% &8(xác thực sau %{ck::rumor-ticks}% nhịp)" to sender
+                        set {_shownAny} to true
+                if {_shownAny} is false:
+                    send " &7Các mã bạn đang giữ hiện chưa có tin tức mới." to sender
+            if size of {ck::last-session-summary::*} > 0:
+                send " &7Tổng kết phiên gần nhất:" to sender
+                loop {ck::last-session-summary::*}:
+                    send loop-value to sender
+            else if {ck::last-bulletin-1} is set:
+                send " &7Phiên trước: %{ck::last-bulletin-1}%" to sender
+                send " &7             %{ck::last-bulletin-2}%" to sender
+            if size of {ck::last-season-honors::*} > 0:
+                send " &6Vinh danh mùa trước:" to sender
+                loop {ck::last-season-honors::*}:
+                    send loop-value to sender
+            send "&6&m--------------------------------------------------" to sender
+            stop
+        if {_sub} is "admin":
+            if sender does not have permission "{@admin-perm}":
+                if sender does not have permission "eventmanager.admin":
+                    send "&cBạn không có quyền dùng lệnh quản trị Sàn Chứng Khoán!"
+                    stop
+            set {_actRaw} to arg-2 ? ""
+            set {_act} to "%{_actRaw}%" in lower case
+            if {_act} is "tick":
+                ckStepPrices(true)
+                send "{@prefix}&aĐã chạy 1 nhịp cập nhật giá (nhịp #%{ck::tick-count}%)."
+                stop
+            if {_act} is "newsession" or "chotphien":
+                ckRolloverSession(ckMarketDay(), true)
+                send "{@prefix}&aĐã chốt phiên và mở phiên mới #%{ck::session-day}%."
+                stop
+            if {_act} is "summary" or "tongket":
+                delete {ck::closed-announced::%{ck::session-day}%}
+                ckAnnounceSessionSummary({ck::session-day}, true)
+                send "{@prefix}&aĐã phát tổng kết Đại Gia / Phá Gia Chi Tử phiên #%{ck::session-day}%."
+                stop
+            if {_act} is "closeseason" or "chotmua":
+                set {_sid} to {ck::season-id} ? ckSeasonId()
+                ckCloseSeason({_sid}, true, true)
+                send "{@prefix}&aĐã chốt mùa #%{_sid}%, tất toán toàn bộ cổ phiếu (miễn thuế), vinh danh & reset giá về gốc."
+                stop
+            if {_act} is "escrow":
+                send "&6--- Quỹ Bảo Hiểm Sàn (Escrow) ---"
+                set {_cnt} to 0
+                loop {ck::escrow::*}:
+                    if loop-value > 0:
+                        add 1 to {_cnt}
+                        send " &7• &f%ckPlayerLabel(loop-index)% &8(&7%loop-index%&8): &a%emFormatMoney(loop-value)%$"
+                if {_cnt} is 0:
+                    send " &7Không có khoản tiền nào đang chờ hoàn trả."
+                stop
+            if {_act} is "news":
+                set {_nid} to (arg-3 parsed as number) ? 0
+                ckTriggerNews(floor({_nid}), true)
+                send "{@prefix}&aĐã phát tin nóng #%{ck::news-id}% (đã sốc giá tức thì): &f%{ck::news-text}%"
+                stop
+            if {_act} is "rumor" or "tindon":
+                set {_truthRaw} to arg-3 ? ""
+                set {_truthArg} to "%{_truthRaw}%" in lower case
+                set {_rid} to (arg-4 parsed as number) ? 0
+                if {_truthArg} is not "true":
+                    if {_truthArg} is not "false":
+                        set {_rid} to (arg-3 parsed as number) ? 0
+                        set {_truthArg} to ""
+                ckTriggerRumor(floor({_rid}), {_truthArg}, true)
+                send "{@prefix}&aĐã phát tin đồn #%{ck::rumor-id}% [%{ck::rumor-code}%] &8(thật: %{ck::rumor-is-true}%, xác thực sau %{ck::rumor-ticks}% nhịp): &f%{ck::rumor-text}%"
+                stop
+            if {_act} is "setprice":
+                set {_code} to ckParseCode(arg-3 ? "")
+                if {_code} is "":
+                    send "&eCách dùng: /ck admin setprice <GO|THEP|DAQUY|VAILUA|THUCPHAM|THUOC> <giá>"
+                    stop
+                set {_newP} to arg-4 parsed as number
+                if {_newP} is not set:
+                    send "&eCách dùng: /ck admin setprice <GO|THEP|DAQUY|VAILUA|THUCPHAM|THUOC> <giá>"
+                    stop
+                set {_clamped} to max(ckAbsMin({_code}), min(ckAbsMax({_code}), round({_newP})))
+                set {ck::price::%{_code}%} to {_clamped}
+                ckRefreshOpenGUIs()
+                send "{@prefix}&aĐã đặt giá %{_code}% thành &e%emFormatMoney({_clamped})%$ &8(kẹp trong %emFormatMoney(ckAbsMin({_code}))%$—%emFormatMoney(ckAbsMax({_code}))%$)."
+                stop
+            if {_act} is "reset":
+                set {_arg3Raw} to arg-3 ? ""
+                set {_arg3} to "%{_arg3Raw}%" in lower case
+                if {_arg3} is "all":
+                    delete {ck::*}
+                    ckEnsureInitialized()
+                    ckRefreshOpenGUIs()
+                    send "{@prefix}&aĐã đặt lại toàn bộ Sàn Chứng Khoán & danh mục người chơi."
+                    stop
+                if arg-3 is set:
+                    set {_target} to arg-3 parsed as offline player
+                    if {_target} is set:
+                        set {_tuuid} to uuid of {_target}
+                        delete {ck::shares::%{_tuuid}%::*}
+                        delete {ck::avg::%{_tuuid}%::*}
+                        delete {ck::buy-lock-tick::%{_tuuid}%::*}
+                        delete {ck::buy-lock-until::%{_tuuid}%::*}
+                        delete {ck::session-bought::%{_tuuid}%::*}
+                        delete {ck::holders::%{_tuuid}%}
+                        delete {ck::top-cache::*}
+                        delete {ck::top-cache-at}
+                        ckRefreshOpenGUIs()
+                        send "{@prefix}&aĐã xóa danh mục cổ phiếu của &f%name of {_target}%&a."
+                        stop
+                send "&eCách dùng: /ck admin reset <all|tên_người_chơi>"
+                stop
+            if {_act} is "status":
+                ckEnsureInitialized()
+                set {_st} to "&aMỞ CỬA"
+                if ckIsMarketOpen() is false:
+                    set {_st} to "&cĐÓNG CỬA"
+                send "&6--- Sàn Chứng Khoán (Phiên #%{ck::session-day}% | Mùa #%{ck::season-id} ? 1% | Nhịp %{ck::tick-count}%) ---"
+                send "&eTrạng thái: %{_st}% &8(%ckMarketClockText()%) &8| &eNhịp kế: &f%ckFormatClock(ckSecondsLeft())% &8| &eTin nóng: &f%{ck::news-id}% (%{ck::news-ticks}% nhịp) &8| &eTin đồn: &f%{ck::rumor-id} ? 0% (%{ck::rumor-ticks} ? 0% nhịp, thật: %{ck::rumor-is-true} ? false%)"
+                set {_codes::*} to ckCodes()
+                loop {_codes::*}:
+                    set {_c} to loop-value
+                    send " &7• &f%{_c}%: &e%emFormatMoney({ck::price::%{_c}%})%$ &8(mở %emFormatMoney({ck::open::%{_c}%})%$, sàn %emFormatMoney(ckSessionFloor({_c}))%$ — trần %emFormatMoney(ckSessionCap({_c}))%$ | áp lực %{ck::pressure::%{_c}%} ? 0%)"
+                stop
+            send "&e/ck admin <status|tick|newsession|summary|closeseason|escrow|news [1..15]|rumor [true|false] [1..12]|setprice <mã> <giá>|reset <all|tên>>"
+            stop
+        send "&eCách dùng: /ck &8| &e/ck danhmuc &8| &e/ck top &8| &e/ck tintuc &8| &e/ck nhantien"

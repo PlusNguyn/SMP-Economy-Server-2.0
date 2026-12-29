@@ -1,0 +1,63 @@
+# ============================================================
+# ANTI-AFK ACTIVITY TRACKING (01_core/core_anti_afk.sk)
+# Theo dõi tương tác để xác định người chơi đang hoạt động
+# ============================================================
+
+function emRecordActivity(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_nowTs} to unix timestamp of now
+    set {_last} to {em::last-active::%{_uuid}%} ? 0
+    if ({_nowTs} - {_last}) >= 5:
+        set {em::last-active::%{_uuid}%} to {_nowTs}
+
+function emIsPlayerActive(p: player, maxIdleSeconds: number) :: boolean:
+    if {_p} is not online:
+        return false
+    set {_uuid} to uuid of {_p}
+    set {_last} to {em::last-active::%{_uuid}%}
+    if {_last} is not set:
+        return false
+    if ((unix timestamp of now) - {_last}) <= {_maxIdleSeconds}:
+        return true
+    return false
+
+on break with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on place with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on chat with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on command:
+    if sender is a player:
+        emRecordActivity(player)
+
+on craft with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on inventory click with priority monitor:
+    if clicked inventory is set:
+        emRecordActivity(player)
+
+on right click:
+    emRecordActivity(player)
+
+on damage with priority monitor:
+    if event is not cancelled:
+        if attacker is a player:
+            emRecordActivity(attacker)
+
+on fish catch with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on quit:
+    delete {em::last-active::%uuid of player%}

@@ -1,0 +1,152 @@
+# ============================================================
+# HỆ THỐNG BÙA (05_upgrade_charms/charms.sk)
+# - Lệnh: /bua (/charm)
+# - Có bùa x2 điểm LV; KHÔNG dùng đồng thời (ghi đè mất bùa cũ)
+# ============================================================
+
+options:
+    bua-prefix: &d[Bùa]&r
+    bua-title: &5&l✦ HỆ THỐNG BÙA (KHÔNG CỘNG DỒN) ✦
+
+function charmName(id: text) :: text:
+    if {_id} is "lv_x2":
+        return "Bùa x2 Điểm LV"
+    if {_id} is "money_x15":
+        return "Bùa x1.5 Tiền"
+    if {_id} is "luck_plus":
+        return "Bùa May Mắn (+50%%)"
+    if {_id} is "shield_death":
+        return "Bùa Hộ Thân (Miễn trừ LV khi chết)"
+    if {_id} is "haste_boost":
+        return "Bùa Đào Nhanh II"
+    return "Không có"
+
+function charmLoadPlayer(uuid: text):
+    set {charm::id::%{_uuid}%} to dbGet("charm", "%{_uuid}%_id", "")
+    set {charm::exp::%{_uuid}%} to dbGetNum("charm", "%{_uuid}%_exp", 0)
+
+function charmSavePlayer(uuid: text):
+    dbSet("charm", "%{_uuid}%_id", {charm::id::%{_uuid}%} ? "")
+    dbSetNum("charm", "%{_uuid}%_exp", {charm::exp::%{_uuid}%} ? 0)
+
+function charmActiveId(p: player) :: text:
+    set {_uuid} to uuid of {_p}
+    set {_id} to {charm::id::%{_uuid}%} ? ""
+    if {_id} is "":
+        return ""
+    set {_exp} to {charm::exp::%{_uuid}%} ? 0
+    if (unix timestamp of now) >= {_exp}:
+        delete {charm::id::%{_uuid}%}
+        delete {charm::exp::%{_uuid}%}
+        charmSavePlayer({_uuid})
+        return ""
+    return {_id}
+
+function charmActivate(p: player, newId: text, durSec: number):
+    set {_uuid} to uuid of {_p}
+    set {_old} to charmActiveId({_p})
+    if {_old} is not "":
+        send "{@bua-prefix} &cĐã thay thế &e%charmName({_old})% &c(bùa cũ đã mất vì không dùng đồng thời)!" to {_p}
+    set {charm::id::%{_uuid}%} to {_newId}
+    set {charm::exp::%{_uuid}%} to (unix timestamp of now) + {_durSec}
+    charmSavePlayer({_uuid})
+    play sound "block.beacon.power_select" with volume 0.9 and pitch 1.25 to {_p}
+    send "{@bua-prefix} &aĐã kích hoạt &d&l%charmName({_newId})% &atrong &e%round({_durSec} / 60)% phút&a!" to {_p}
+
+function charmGetLvXpMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "lv_x2":
+        return 2.0
+    return 1.0
+
+function charmGetMoneyMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "money_x15":
+        return 1.5
+    return 1.0
+
+function charmGetLuckMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "luck_plus":
+        return 1.5
+    return 1.0
+
+function charmConsumeDeathShield(p: player) :: boolean:
+    if charmActiveId({_p}) is not "shield_death":
+        return false
+    set {_uuid} to uuid of {_p}
+    delete {charm::id::%{_uuid}%}
+    delete {charm::exp::%{_uuid}%}
+    charmSavePlayer({_uuid})
+    return true
+
+every 4 seconds:
+    loop all players:
+        if charmActiveId(loop-player) is "haste_boost":
+            apply haste 2 to loop-player for 5 seconds
+
+on join:
+    charmLoadPlayer(uuid of player)
+
+on load:
+    loop all players:
+        charmLoadPlayer(uuid of loop-player)
+
+function charmBuyAndUse(p: player, id: text, price: number, durSec: number):
+    set {_realPrice} to ecoApplyPriceMult({_price})
+    if emTryCharge({_p}, {_realPrice}, "charm_buy") is false:
+        send "{@bua-prefix} &cBạn không đủ &e%emFormatMoney({_realPrice})%$&c!" to {_p}
+        stop
+    charmActivate({_p}, {_id}, {_durSec})
+
+function openCharmGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@bua-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_cur} to charmActiveId({_p})
+    set {_curTxt} to "&7Không có bùa đang bật"
+    if {_cur} is not "":
+        set {_left} to max(0, round(({charm::exp::%uuid of {_p}%} - (unix timestamp of now)) / 60))
+        set {_curTxt} to "&d%charmName({_cur})% &7(còn ~%{_left}% phút)"
+    set slot 4 of {_gui} to 1 of amethyst shard named "&d&lBùa Đang Dùng" with lore {_curTxt}, "&c⚠ Không dùng đồng thời nhiều bùa!" and "&7Dùng bùa mới sẽ mất bùa cũ."
+    set slot 10 of {_gui} to 1 of experience bottle named "&a&lBùa x2 Điểm LV" with lore "&7Giá: &e%emFormatMoney(ecoApplyPriceMult(25000))%$ &7• 30 phút" and "&e▶ Click để mua & kích hoạt"
+    set slot 11 of {_gui} to 1 of gold ingot named "&6&lBùa x1.5 Tiền" with lore "&7Giá: &e%emFormatMoney(ecoApplyPriceMult(35000))%$ &7• 30 phút" and "&e▶ Click để mua & kích hoạt"
+    set slot 12 of {_gui} to 1 of emerald named "&2&lBùa May Mắn (+50%%)" with lore "&7Giá: &e%emFormatMoney(ecoApplyPriceMult(30000))%$ &7• 30 phút" and "&e▶ Click để mua & kích hoạt"
+    set slot 14 of {_gui} to 1 of totem of undying named "&b&lBùa Hộ Thân" with lore "&7Giá: &e%emFormatMoney(ecoApplyPriceMult(40000))%$ &7• 60 phút (1 lần chết)", "&7Miễn trừ LV khi tử trận" and "&e▶ Click để mua & kích hoạt"
+    set slot 15 of {_gui} to 1 of golden pickaxe named "&e&lBùa Đào Nhanh II" with lore "&7Giá: &e%emFormatMoney(ecoApplyPriceMult(20000))%$ &7• 30 phút" and "&e▶ Click để mua & kích hoạt"
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@bua-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            charmBuyAndUse(player, "lv_x2", 25000, 1800)
+        else if {_s} is 11:
+            charmBuyAndUse(player, "money_x15", 35000, 1800)
+        else if {_s} is 12:
+            charmBuyAndUse(player, "luck_plus", 30000, 1800)
+        else if {_s} is 14:
+            charmBuyAndUse(player, "shield_death", 40000, 3600)
+        else if {_s} is 15:
+            charmBuyAndUse(player, "haste_boost", 20000, 1800)
+        else if {_s} is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+            stop
+        else if {_s} is 26:
+            close inventory of player
+            stop
+        openCharmGUI(player)
+
+on inventory drag:
+    if name of player's current inventory is "{@bua-title}":
+        cancel event
+
+command /bua:
+    aliases: /charm
+    trigger:
+        if sender is a player:
+            openCharmGUI(player)

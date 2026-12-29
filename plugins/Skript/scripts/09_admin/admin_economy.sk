@@ -1,0 +1,616 @@
+# ============================================================
+# QUẢN TRỊ DÒNG TIỀN, LÃI/LỖ & TỐI ƯU GIÁ (09_admin/admin_economy.sk)
+# CHỈ ADMIN (permission: eventmanager.admin)
+# - Lệnh: /ecoadmin (/kinhte, /dongtien) [report|setprice|setreward|auto|autotoggle|reset|flush]
+# - Lưu đệm bộ nhớ & đồng bộ định kỳ vào SQLite (giảm lag, không mất số liệu khi restart)
+# - Phân tích Lãi/Lỗ (IN / OUT / Net / Sink Ratio) theo 3 kỳ: PHIÊN / HÔM NAY / TỔNG
+# - Đề xuất & áp dụng hệ số GIÁ (price_mult) và hệ số THƯỞNG (reward_mult) thực tế
+# ============================================================
+
+options:
+    prefix: &6[Kinh Tế Admin]&r
+    gui-title: &4&l✦ PHÂN TÍCH DÒNG TIỀN (ADMIN) ✦
+    price-min: 0.5
+    price-max: 3.0
+    reward-min: 0.5
+    reward-max: 2.5
+    flush-interval-sec: 60
+    auto-check-min: 30
+
+# ============================================================
+# 1. HỆ SỐ GIÁ & THƯỞNG (ĐƯỢC GỌI TỪ CÁC FILE KHÁC)
+# ============================================================
+function ecoPriceMult() :: number:
+    set {_m} to {ecoa::price-mult} ? 1.0
+    return max({@price-min}, min({@price-max}, {_m}))
+
+function ecoRewardMult() :: number:
+    set {_m} to {ecoa::reward-mult} ? 1.0
+    return max({@reward-min}, min({@reward-max}, {_m}))
+
+function ecoApplyPriceMult(basePrice: number) :: number:
+    if {_basePrice} <= 0:
+        return 0
+    return max(1, round({_basePrice} * ecoPriceMult()))
+
+function ecoFormatMult(m: number) :: text:
+    set {_v} to round({_m} * 100) / 100
+    return "%{_v}%x"
+
+# ============================================================
+# 2. GHI NHẬN & ĐỒNG BỘ SQLITE (BỘ ĐỆM CHỐNG LAG)
+# ============================================================
+function ecoAdminTodayKey() :: text:
+    return now formatted as "yyyy-MM-dd"
+
+function ecoAdminEnsureDay():
+    set {_today} to ecoAdminTodayKey()
+    if {ecoa::day-key} is not {_today}:
+        set {ecoa::day-key} to {_today}
+        dbSet("eco_meta", "day_key", {_today})
+        loop sqlite keys in "eco_day_in":
+            dbDel("eco_day_in", loop-value)
+        loop sqlite keys in "eco_day_out":
+            dbDel("eco_day_out", loop-value)
+        delete {ecoa::day-in::*}
+        delete {ecoa::day-out::*}
+        delete {ecoa::buf-in::*}
+        delete {ecoa::buf-out::*}
+
+function ecoAdminRecord(dir: text, source: text, amount: number):
+    if {_amount} <= 0:
+        stop
+    if {_dir} is not "IN":
+        if {_dir} is not "OUT":
+            stop
+    ecoAdminEnsureDay()
+    if {_dir} is "IN":
+        add {_amount} to {ecoa::day-in::%{_source}%}
+        add {_amount} to {ecoa::total-in::%{_source}%}
+        add {_amount} to {ecoa::buf-in::%{_source}%}
+    else:
+        add {_amount} to {ecoa::day-out::%{_source}%}
+        add {_amount} to {ecoa::total-out::%{_source}%}
+        add {_amount} to {ecoa::buf-out::%{_source}%}
+
+function ecoAdminFlushToDb():
+    set {_changed} to false
+    loop {ecoa::buf-in::*}:
+        set {_src} to loop-index
+        if loop-value > 0:
+            dbSetNum("eco_day_in", {_src}, {ecoa::day-in::%{_src}%} ? 0)
+            dbSetNum("eco_total_in", {_src}, {ecoa::total-in::%{_src}%} ? 0)
+            set {_changed} to true
+    delete {ecoa::buf-in::*}
+    loop {ecoa::buf-out::*}:
+        set {_src} to loop-index
+        if loop-value > 0:
+            dbSetNum("eco_day_out", {_src}, {ecoa::day-out::%{_src}%} ? 0)
+            dbSetNum("eco_total_out", {_src}, {ecoa::total-out::%{_src}%} ? 0)
+            set {_changed} to true
+    delete {ecoa::buf-out::*}
+    if {_changed} is true:
+        dbSet("eco_meta", "day_key", {ecoa::day-key} ? ecoAdminTodayKey())
+
+function ecoAdminSaveConfig():
+    dbSetNum("eco_cfg", "price_mult", ecoPriceMult())
+    dbSetNum("eco_cfg", "reward_mult", ecoRewardMult())
+    set {_autoTxt} to "0"
+    if {ecoa::auto-enabled} is true:
+        set {_autoTxt} to "1"
+    dbSet("eco_cfg", "auto_enabled", {_autoTxt})
+
+function ecoAdminLoadAll():
+    set {ecoa::price-mult} to max({@price-min}, min({@price-max}, dbGetNum("eco_cfg", "price_mult", 1.0)))
+    set {ecoa::reward-mult} to max({@reward-min}, min({@reward-max}, dbGetNum("eco_cfg", "reward_mult", 1.0)))
+    set {ecoa::auto-enabled} to false
+    if dbGet("eco_cfg", "auto_enabled", "0") is "1":
+        set {ecoa::auto-enabled} to true
+    set {_today} to ecoAdminTodayKey()
+    set {_savedDay} to dbGet("eco_meta", "day_key", {_today})
+    set {ecoa::day-key} to {_today}
+    delete {ecoa::day-in::*}
+    delete {ecoa::day-out::*}
+    delete {ecoa::total-in::*}
+    delete {ecoa::total-out::*}
+    delete {ecoa::buf-in::*}
+    delete {ecoa::buf-out::*}
+    if {_savedDay} is {_today}:
+        loop sqlite keys in "eco_day_in":
+            set {ecoa::day-in::%loop-value%} to dbGetNum("eco_day_in", loop-value, 0)
+        loop sqlite keys in "eco_day_out":
+            set {ecoa::day-out::%loop-value%} to dbGetNum("eco_day_out", loop-value, 0)
+    else:
+        dbSet("eco_meta", "day_key", {_today})
+        loop sqlite keys in "eco_day_in":
+            dbDel("eco_day_in", loop-value)
+        loop sqlite keys in "eco_day_out":
+            dbDel("eco_day_out", loop-value)
+    loop sqlite keys in "eco_total_in":
+        set {ecoa::total-in::%loop-value%} to dbGetNum("eco_total_in", loop-value, 0)
+    loop sqlite keys in "eco_total_out":
+        set {ecoa::total-out::%loop-value%} to dbGetNum("eco_total_out", loop-value, 0)
+    set {ecoa::auto-timer} to 0
+
+on load:
+    ecoAdminLoadAll()
+
+on unload:
+    ecoAdminFlushToDb()
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+every {@flush-interval-sec} seconds:
+    ecoAdminEnsureDay()
+    ecoAdminFlushToDb()
+    if {ecoa::auto-enabled} is true:
+        add 1 to {ecoa::auto-timer}
+        if {ecoa::auto-timer} >= {@auto-check-min}:
+            set {ecoa::auto-timer} to 0
+            ecoAdminApplyRecommendation("today", true, console)
+
+# ============================================================
+# 3. PHÂN TÍCH LÃI/LỖ & ĐỀ XUẤT TỐI ƯU
+# ============================================================
+function ecoAdminPeriodLabel(period: text) :: text:
+    if {_period} is "session":
+        return "PHIÊN NÀY"
+    if {_period} is "total":
+        return "TỔNG TÍCH LŨY"
+    return "HÔM NAY"
+
+function ecoAdminSumIn(period: text) :: number:
+    set {_sum} to 0
+    if {_period} is "session":
+        loop {em::eco-in::*}:
+            add loop-value to {_sum}
+    else if {_period} is "total":
+        loop {ecoa::total-in::*}:
+            add loop-value to {_sum}
+    else:
+        loop {ecoa::day-in::*}:
+            add loop-value to {_sum}
+    return round({_sum})
+
+function ecoAdminSumOut(period: text) :: number:
+    set {_sum} to 0
+    if {_period} is "session":
+        loop {em::eco-out::*}:
+            add loop-value to {_sum}
+    else if {_period} is "total":
+        loop {ecoa::total-out::*}:
+            add loop-value to {_sum}
+    else:
+        loop {ecoa::day-out::*}:
+            add loop-value to {_sum}
+    return round({_sum})
+
+function ecoAdminStatusText(inAmt: number, outAmt: number) :: text:
+    if {_inAmt} <= 0:
+        if {_outAmt} <= 0:
+            return "&7Chưa đủ dữ liệu"
+        return "&bHÚT TIỀN (chưa có IN)"
+    set {_ratio} to ({_outAmt} / {_inAmt}) * 100
+    if {_ratio} > 115:
+        return "&bGIẢM PHÁT (thu > chi)"
+    if {_ratio} >= 70:
+        return "&aCÂN BẰNG ỔN ĐỊNH"
+    if {_ratio} >= 40:
+        return "&eLẠM PHÁT NHẸ (bơm tiền)"
+    return "&c&lLẠM PHÁT MẠNH (bơm nhiều!)"
+
+function ecoAdminCalcDeltaPrice(inAmt: number, outAmt: number) :: number:
+    if {_inAmt} <= 0:
+        return 0
+    set {_ratio} to ({_outAmt} / {_inAmt}) * 100
+    if {_ratio} > 140:
+        return -0.15
+    if {_ratio} > 115:
+        return -0.10
+    if {_ratio} >= 70:
+        return 0
+    if {_ratio} >= 40:
+        return 0.10
+    return 0.20
+
+function ecoAdminCalcDeltaReward(inAmt: number, outAmt: number) :: number:
+    if {_inAmt} <= 0:
+        return 0
+    set {_ratio} to ({_outAmt} / {_inAmt}) * 100
+    if {_ratio} > 140:
+        return 0.15
+    if {_ratio} > 115:
+        return 0.10
+    if {_ratio} >= 70:
+        return 0
+    if {_ratio} >= 40:
+        return -0.05
+    return -0.15
+
+function ecoAdminTopLines(dir: text, period: text, limit: number = 5) :: texts:
+    delete {_tmp::*}
+    if {_dir} is "IN":
+        if {_period} is "session":
+            loop {em::eco-in::*}:
+                set {_tmp::%loop-index%} to loop-value
+        else if {_period} is "total":
+            loop {ecoa::total-in::*}:
+                set {_tmp::%loop-index%} to loop-value
+        else:
+            loop {ecoa::day-in::*}:
+                set {_tmp::%loop-index%} to loop-value
+    else:
+        if {_period} is "session":
+            loop {em::eco-out::*}:
+                set {_tmp::%loop-index%} to loop-value
+        else if {_period} is "total":
+            loop {ecoa::total-out::*}:
+                set {_tmp::%loop-index%} to loop-value
+        else:
+            loop {ecoa::day-out::*}:
+                set {_tmp::%loop-index%} to loop-value
+    delete {_out::*}
+    set {_rank} to 0
+    while {_rank} < {_limit}:
+        set {_bestKey} to ""
+        set {_bestVal} to 0
+        loop {_tmp::*}:
+            if loop-value > {_bestVal}:
+                set {_bestVal} to loop-value
+                set {_bestKey} to loop-index
+        if {_bestKey} is "":
+            exit loop
+        add 1 to {_rank}
+        set {_col} to "&a"
+        if {_dir} is "OUT":
+            set {_col} to "&c"
+        add "&7#%{_rank}% &f%{_bestKey}%: %{_col}%%emFormatMoney({_bestVal})%$" to {_out::*}
+        delete {_tmp::%{_bestKey}%}
+    if size of {_out::*} <= 0:
+        add "&8(Chưa có dữ liệu)" to {_out::*}
+    return {_out::*}
+
+function ecoAdminTopSourceKey(dir: text, period: text) :: text:
+    set {_bestKey} to "Chưa có"
+    set {_bestVal} to 0
+    if {_dir} is "IN":
+        if {_period} is "session":
+            loop {em::eco-in::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+        else if {_period} is "total":
+            loop {ecoa::total-in::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+        else:
+            loop {ecoa::day-in::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+    else:
+        if {_period} is "session":
+            loop {em::eco-out::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+        else if {_period} is "total":
+            loop {ecoa::total-out::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+        else:
+            loop {ecoa::day-out::*}:
+                if loop-value > {_bestVal}:
+                    set {_bestVal} to loop-value
+                    set {_bestKey} to loop-index
+    return {_bestKey}
+
+function ecoAdminApplyRecommendation(period: text, isAuto: boolean, actor: command sender):
+    set {_inAmt} to ecoAdminSumIn({_period})
+    set {_outAmt} to ecoAdminSumOut({_period})
+    if {_inAmt} < 10000:
+        if {_isAuto} is false:
+            send "{@prefix} &eDữ liệu IN quá nhỏ (< 10.000$) để tối ưu tự động." to {_actor}
+        stop
+    set {_dp} to ecoAdminCalcDeltaPrice({_inAmt}, {_outAmt})
+    set {_dr} to ecoAdminCalcDeltaReward({_inAmt}, {_outAmt})
+    if {_isAuto} is true:
+        # Chế độ tự động: bước chỉnh nhẹ ±0.05 để tránh sốc giá
+        set {_dp} to max(-0.05, min(0.05, {_dp}))
+        set {_dr} to max(-0.05, min(0.05, {_dr}))
+    if {_dp} is 0:
+        if {_dr} is 0:
+            if {_isAuto} is false:
+                send "{@prefix} &aKinh tế đang cân bằng ổn định! Không cần điều chỉnh." to {_actor}
+            stop
+    set {_oldP} to ecoPriceMult()
+    set {_oldR} to ecoRewardMult()
+    set {ecoa::price-mult} to max({@price-min}, min({@price-max}, round(({_oldP} + {_dp}) * 100) / 100))
+    set {ecoa::reward-mult} to max({@reward-min}, min({@reward-max}, round(({_oldR} + {_dr}) * 100) / 100))
+    ecoAdminSaveConfig()
+    set {_actorName} to "AUTO"
+    if {_actor} is a player:
+        set {_actorName} to name of {_actor}
+    dbLog("eco_admin", {_actorName}, "opt | price %ecoFormatMult({_oldP})%->%ecoFormatMult(ecoPriceMult())% | reward %ecoFormatMult({_oldR})%->%ecoFormatMult(ecoRewardMult())%")
+    if {_isAuto} is false:
+        send "{@prefix} &aĐã tối ưu hệ số theo kỳ &e%ecoAdminPeriodLabel({_period})%&a: &7Giá &e%ecoFormatMult({_oldP})% &7→ &6%ecoFormatMult(ecoPriceMult())% &8| &7Thưởng &e%ecoFormatMult({_oldR})% &7→ &a%ecoFormatMult(ecoRewardMult())%" to {_actor}
+    else:
+        send "&6[Kinh Tế Tự Động] &7Đã chỉnh nhẹ: Giá &e%ecoFormatMult({_oldP})%→%ecoFormatMult(ecoPriceMult())% &7| Thưởng &e%ecoFormatMult({_oldR})%→%ecoFormatMult(ecoRewardMult())%" to console
+
+function ecoAdminSendReport(s: command sender, period: text):
+    set {_inAmt} to ecoAdminSumIn({_period})
+    set {_outAmt} to ecoAdminSumOut({_period})
+    set {_net} to {_inAmt} - {_outAmt}
+    set {_ratio} to 0
+    if {_inAmt} > 0:
+        set {_ratio} to round(({_outAmt} / {_inAmt}) * 1000) / 10
+    set {_netTxt} to "&a+%emFormatMoney({_net})%$ (bơm tiền)"
+    if {_net} < 0:
+        set {_netTxt} to "&c-%emFormatMoney(abs({_net}))%$ (hút tiền)"
+    else if {_net} is 0:
+        set {_netTxt} to "&70$ (hòa vốn)"
+    set {_dp} to ecoAdminCalcDeltaPrice({_inAmt}, {_outAmt})
+    set {_dr} to ecoAdminCalcDeltaReward({_inAmt}, {_outAmt})
+    send "&8&m--------------------------------------------------" to {_s}
+    send "&6&l✦ BÁO CÁO DÒNG TIỀN — %ecoAdminPeriodLabel({_period})% ✦" to {_s}
+    send "&7Tổng VÀO (IN): &a+%emFormatMoney({_inAmt})%$ &8| &7Tổng RA (OUT): &c-%emFormatMoney({_outAmt})%$" to {_s}
+    send "&7Lãi/Lỗ ròng (IN-OUT): %{_netTxt}% &8| &7Tỷ lệ thu/chi: &e%{_ratio}%%%" to {_s}
+    send "&7Đánh giá: %ecoAdminStatusText({_inAmt}, {_outAmt})%" to {_s}
+    send "&7Hệ số hiện tại: &fGiá &6%ecoFormatMult(ecoPriceMult())% &8| &fThưởng &a%ecoFormatMult(ecoRewardMult())% &8| &fTự cân bằng: %({ecoa::auto-enabled} ? false)%" to {_s}
+    send "&7Đề xuất chỉnh: &fGiá &e%{_dp}% &8| &fThưởng &e%{_dr}% &7(Nguồn IN lớn nhất: &e%ecoAdminTopSourceKey("IN", {_period})%&7)" to {_s}
+    send "&aTop nguồn VÀO (IN):" to {_s}
+    loop ecoAdminTopLines("IN", {_period}, 5):
+        send "  %loop-value%" to {_s}
+    send "&cTop nguồn RA (OUT):" to {_s}
+    loop ecoAdminTopLines("OUT", {_period}, 5):
+        send "  %loop-value%" to {_s}
+    send "&8Lưu ý: Giao dịch EconomyShopGUI ghi riêng trong /smpdb logs (eco_shop)." to {_s}
+    send "&8&m--------------------------------------------------" to {_s}
+
+# ============================================================
+# 4. GIAO DIỆN GUI ADMIN (/ecoadmin)
+# ============================================================
+function ecoAdminNextPeriod(cur: text) :: text:
+    if {_cur} is "today":
+        return "session"
+    if {_cur} is "session":
+        return "total"
+    return "today"
+
+function openEcoAdminGUI(p: player):
+    if {_p} does not have permission "eventmanager.admin":
+        send "{@prefix} &cChỉ admin mới có quyền dùng chức năng này!" to {_p}
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_period} to {ecoa::view-period::%{_uuid}%} ? "today"
+    set {_inAmt} to ecoAdminSumIn({_period})
+    set {_outAmt} to ecoAdminSumOut({_period})
+    set {_net} to {_inAmt} - {_outAmt}
+    set {_ratio} to 0
+    if {_inAmt} > 0:
+        set {_ratio} to round(({_outAmt} / {_inAmt}) * 1000) / 10
+    set {_netTxt} to "&a+%emFormatMoney({_net})%$ (bơm tiền)"
+    if {_net} < 0:
+        set {_netTxt} to "&c-%emFormatMoney(abs({_net}))%$ (hút tiền)"
+    else if {_net} is 0:
+        set {_netTxt} to "&70$ (hòa vốn)"
+
+    set {_gui} to chest inventory with 5 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 44:
+        set slot loop-value of {_gui} to {_pane}
+
+    set slot 4 of {_gui} to 1 of gold ingot named "&6&l✦ TỔNG QUAN (%ecoAdminPeriodLabel({_period})%) ✦" with lore "&7Tổng VÀO (IN): &a+%emFormatMoney({_inAmt})%$", "&7Tổng RA (OUT): &c-%emFormatMoney({_outAmt})%$", "&7Ròng (IN - OUT): %{_netTxt}%", "&7Tỷ lệ thu/chi (OUT/IN): &e%{_ratio}%%%", "&7Đánh giá: %ecoAdminStatusText({_inAmt}, {_outAmt})%" and "&8EconomyShopGUI log tại /smpdb logs (eco_shop)"
+
+    set slot 10 of {_gui} to 1 of clock named "&e&lKỳ Thống Kê: &f%ecoAdminPeriodLabel({_period})%" with lore "&7• HÔM NAY (lưu SQLite theo ngày)", "&7• PHIÊN NÀY (từ lúc bật server)", "&7• TỔNG TÍCH LŨY (mọi ngày)" and "&e▶ Click để chuyển kỳ"
+
+    set {_topIn::*} to ecoAdminTopLines("IN", {_period}, 5)
+    set slot 12 of {_gui} to 1 of emerald block named "&a&lTop 5 Nguồn TIỀN VÀO (IN)" with lore {_topIn::*}
+
+    set {_topOut::*} to ecoAdminTopLines("OUT", {_period}, 5)
+    set slot 14 of {_gui} to 1 of redstone block named "&c&lTop 5 Nguồn TIỀN RA (OUT)" with lore {_topOut::*}
+
+    set {_dp} to ecoAdminCalcDeltaPrice({_inAmt}, {_outAmt})
+    set {_dr} to ecoAdminCalcDeltaReward({_inAmt}, {_outAmt})
+    set {_recPrice} to max({@price-min}, min({@price-max}, round((ecoPriceMult() + {_dp}) * 100) / 100))
+    set {_recReward} to max({@reward-min}, min({@reward-max}, round((ecoRewardMult() + {_dr}) * 100) / 100))
+    set slot 16 of {_gui} to 1 of compass named "&b&lPhân Tích & Đề Xuất" with lore "&7Nguồn bơm tiền lớn nhất: &e%ecoAdminTopSourceKey("IN", {_period})%", "&7Nguồn hút tiền lớn nhất: &e%ecoAdminTopSourceKey("OUT", {_period})%", "&7Đề xuất hệ số GIÁ: &6%ecoFormatMult(ecoPriceMult())% &7→ &e%ecoFormatMult({_recPrice})%", "&7Đề xuất hệ số THƯỞNG: &a%ecoFormatMult(ecoRewardMult())% &7→ &e%ecoFormatMult({_recReward})%" and "&8(Cân bằng lý tưởng: OUT/IN ≈ 70%% – 115%%)"
+
+    set slot 28 of {_gui} to 1 of anvil named "&6&lHệ Số GIÁ / CHI PHÍ: &e%ecoFormatMult(ecoPriceMult())%" with lore "&7Áp dụng cho: Rèn +999, Bùa, Vòng Quay,", "&7Shop Bí Ẩn, Chợ Đen ({@price-min}x – {@price-max}x)", "&a▶ Chuột trái: +0.05x  &8| &cChuột phải: -0.05x" and "&a▶ Shift+Trái: +0.25x &8| &cShift+Phải: -0.25x"
+
+    set slot 30 of {_gui} to 1 of diamond named "&a&lHệ Số THƯỞNG: &e%ecoFormatMult(ecoRewardMult())%" with lore "&7Áp dụng cho: Thưởng sự kiện, Boss đêm,", "&7Truy nã, Bán nhanh, Vòng quay ({@reward-min}x – {@reward-max}x)", "&8(Không đổi giá trị Hộp Quà Bí Ẩn / Sàn ĐT)", "&a▶ Chuột trái: +0.05x  &8| &cChuột phải: -0.05x" and "&a▶ Shift+Trái: +0.25x &8| &cShift+Phải: -0.25x"
+
+    set slot 32 of {_gui} to 1 of lime wool named "&a&lÁp Dụng Đề Xuất (1 Click)" with lore "&7Tự chỉnh GIÁ & THƯỞNG theo kỳ", "&7&e%ecoAdminPeriodLabel({_period})%&7 (lưu SQLite & ghi log)" and "&e▶ Click để tối ưu ngay"
+
+    set {_autoLbl} to "&cTẮT"
+    if {ecoa::auto-enabled} is true:
+        set {_autoLbl} to "&aBẬT"
+    set slot 34 of {_gui} to 1 of repeater named "&d&lTự Cân Bằng Mỗi {@auto-check-min}p: %{_autoLbl}%" with lore "&7Nếu BẬT: mỗi {@auto-check-min} phút tự kiểm tra kỳ", "&7HÔM NAY và chỉnh nhẹ tối đa ±0.05x" and "&e▶ Click để bật / tắt"
+
+    set slot 39 of {_gui} to 1 of paper named "&e&lĐặt Lại Hệ Số 1.00x" with lore "&7Đưa cả GIÁ và THƯỞNG về mặc định 1.00x"
+    set slot 40 of {_gui} to 1 of sunflower named "&a&lLưu SQLite & Làm Mới" with lore "&7Ép ghi bộ đệm xuống DB & cập nhật báo cáo"
+    set slot 41 of {_gui} to 1 of tnt named "&c&lReset Số Liệu (%ecoAdminPeriodLabel({_period})%)" with lore "&7Xóa thống kê IN/OUT của kỳ đang xem" and "&8(Không ảnh hưởng tiền người chơi!)"
+    set slot 44 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        if player does not have permission "eventmanager.admin":
+            close inventory of player
+            stop
+        set {_uuid} to uuid of player
+        set {_period} to {ecoa::view-period::%{_uuid}%} ? "today"
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            set {ecoa::view-period::%{_uuid}%} to ecoAdminNextPeriod({_period})
+            openEcoAdminGUI(player)
+        else if {_s} is 28:
+            set {_step} to 0.05
+            if "%click type%" contains "shift":
+                set {_step} to 0.25
+            if "%click type%" contains "right":
+                set {_step} to 0 - {_step}
+            set {ecoa::price-mult} to max({@price-min}, min({@price-max}, round((ecoPriceMult() + {_step}) * 100) / 100))
+            ecoAdminSaveConfig()
+            dbLog("eco_admin", name of player, "set price_mult=%ecoFormatMult(ecoPriceMult())%")
+            play sound "ui.button.click" with volume 0.7 and pitch 1.2 to player
+            openEcoAdminGUI(player)
+        else if {_s} is 30:
+            set {_step} to 0.05
+            if "%click type%" contains "shift":
+                set {_step} to 0.25
+            if "%click type%" contains "right":
+                set {_step} to 0 - {_step}
+            set {ecoa::reward-mult} to max({@reward-min}, min({@reward-max}, round((ecoRewardMult() + {_step}) * 100) / 100))
+            ecoAdminSaveConfig()
+            dbLog("eco_admin", name of player, "set reward_mult=%ecoFormatMult(ecoRewardMult())%")
+            play sound "ui.button.click" with volume 0.7 and pitch 1.2 to player
+            openEcoAdminGUI(player)
+        else if {_s} is 32:
+            ecoAdminApplyRecommendation({_period}, false, player)
+            play sound "entity.player.levelup" with volume 0.7 and pitch 1.3 to player
+            openEcoAdminGUI(player)
+        else if {_s} is 34:
+            if {ecoa::auto-enabled} is true:
+                set {ecoa::auto-enabled} to false
+                send "{@prefix} &7Đã &cTẮT &7tự cân bằng kinh tế định kỳ." to player
+            else:
+                set {ecoa::auto-enabled} to true
+                set {ecoa::auto-timer} to 0
+                send "{@prefix} &7Đã &aBẬT &7tự cân bằng kinh tế định kỳ (mỗi {@auto-check-min}p)." to player
+            ecoAdminSaveConfig()
+            openEcoAdminGUI(player)
+        else if {_s} is 39:
+            set {ecoa::price-mult} to 1.0
+            set {ecoa::reward-mult} to 1.0
+            ecoAdminSaveConfig()
+            dbLog("eco_admin", name of player, "reset multipliers=1.00x")
+            send "{@prefix} &aĐã đưa hệ số GIÁ và THƯỞNG về mặc định &e1.00x&a." to player
+            openEcoAdminGUI(player)
+        else if {_s} is 40:
+            ecoAdminFlushToDb()
+            send "{@prefix} &aĐã lưu bộ đệm dòng tiền xuống SQLite." to player
+            openEcoAdminGUI(player)
+        else if {_s} is 41:
+            ecoAdminResetPeriod({_period}, player)
+            openEcoAdminGUI(player)
+        else if {_s} is 44:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+function ecoAdminResetPeriod(period: text, actor: command sender):
+    if {_period} is "session":
+        delete {em::eco-in::*}
+        delete {em::eco-out::*}
+        send "{@prefix} &aĐã reset số liệu dòng tiền &ePHIÊN NÀY&a." to {_actor}
+    else if {_period} is "today":
+        delete {ecoa::day-in::*}
+        delete {ecoa::day-out::*}
+        delete {ecoa::buf-in::*}
+        delete {ecoa::buf-out::*}
+        loop sqlite keys in "eco_day_in":
+            dbDel("eco_day_in", loop-value)
+        loop sqlite keys in "eco_day_out":
+            dbDel("eco_day_out", loop-value)
+        send "{@prefix} &aĐã reset số liệu dòng tiền &eHÔM NAY&a." to {_actor}
+    else if {_period} is "total":
+        delete {ecoa::total-in::*}
+        delete {ecoa::total-out::*}
+        delete {ecoa::buf-in::*}
+        delete {ecoa::buf-out::*}
+        loop sqlite keys in "eco_total_in":
+            dbDel("eco_total_in", loop-value)
+        loop sqlite keys in "eco_total_out":
+            dbDel("eco_total_out", loop-value)
+        send "{@prefix} &aĐã reset số liệu dòng tiền &eTỔNG TÍCH LŨY&a." to {_actor}
+
+# ============================================================
+# 5. LỆNH ADMIN: /ecoadmin (/kinhte, /dongtien)
+# ============================================================
+command /ecoadmin [<text>] [<text>]:
+    aliases: /kinhte, /dongtien
+    permission: eventmanager.admin
+    trigger:
+        set {_act} to (arg-1 ? "gui") in lower case
+        if {_act} is "gui":
+            if sender is a player:
+                openEcoAdminGUI(player)
+            else:
+                ecoAdminSendReport(sender, "today")
+            stop
+        if {_act} is "report" or "status":
+            set {_p} to (arg-2 ? "today") in lower case
+            if {_p} is not "session" or "today" or "total":
+                set {_p} to "today"
+            ecoAdminSendReport(sender, {_p})
+            stop
+        if {_act} is "setprice":
+            set {_v} to arg-2 parsed as number
+            if {_v} is not set:
+                send "{@prefix} &e/ecoadmin setprice <{@price-min} - {@price-max}>"
+                stop
+            set {ecoa::price-mult} to max({@price-min}, min({@price-max}, round({_v} * 100) / 100))
+            ecoAdminSaveConfig()
+            set {_an} to "console"
+            if sender is a player:
+                set {_an} to name of player
+            dbLog("eco_admin", {_an}, "cmd price_mult=%ecoFormatMult(ecoPriceMult())%")
+            send "{@prefix} &aĐã đặt hệ số GIÁ = &6%ecoFormatMult(ecoPriceMult())%&a."
+            stop
+        if {_act} is "setreward":
+            set {_v} to arg-2 parsed as number
+            if {_v} is not set:
+                send "{@prefix} &e/ecoadmin setreward <{@reward-min} - {@reward-max}>"
+                stop
+            set {ecoa::reward-mult} to max({@reward-min}, min({@reward-max}, round({_v} * 100) / 100))
+            ecoAdminSaveConfig()
+            set {_an} to "console"
+            if sender is a player:
+                set {_an} to name of player
+            dbLog("eco_admin", {_an}, "cmd reward_mult=%ecoFormatMult(ecoRewardMult())%")
+            send "{@prefix} &aĐã đặt hệ số THƯỞNG = &a%ecoFormatMult(ecoRewardMult())%&a."
+            stop
+        if {_act} is "auto" or "optimize":
+            set {_p} to (arg-2 ? "today") in lower case
+            if {_p} is not "session" or "today" or "total":
+                set {_p} to "today"
+            ecoAdminApplyRecommendation({_p}, false, sender)
+            stop
+        if {_act} is "autotoggle":
+            if {ecoa::auto-enabled} is true:
+                set {ecoa::auto-enabled} to false
+                send "{@prefix} &7Đã &cTẮT &7tự cân bằng kinh tế định kỳ."
+            else:
+                set {ecoa::auto-enabled} to true
+                set {ecoa::auto-timer} to 0
+                send "{@prefix} &7Đã &aBẬT &7tự cân bằng kinh tế định kỳ (mỗi {@auto-check-min}p)."
+            ecoAdminSaveConfig()
+            stop
+        if {_act} is "flush":
+            ecoAdminFlushToDb()
+            send "{@prefix} &aĐã lưu bộ đệm dòng tiền xuống SQLite."
+            stop
+        if {_act} is "reset":
+            set {_target} to (arg-2 ? "session") in lower case
+            if {_target} is "multipliers" or "mult":
+                set {ecoa::price-mult} to 1.0
+                set {ecoa::reward-mult} to 1.0
+                ecoAdminSaveConfig()
+                send "{@prefix} &aĐã đặt lại hệ số GIÁ & THƯỞNG về 1.00x."
+                stop
+            if {_target} is not "session" or "today" or "total":
+                send "{@prefix} &e/ecoadmin reset <session|today|total|multipliers>"
+                stop
+            ecoAdminResetPeriod({_target}, sender)
+            stop
+        send "{@prefix} &e/ecoadmin gui | report [session|today|total] | setprice <x> | setreward <x> | auto [kỳ] | autotoggle | flush | reset <session|today|total|multipliers>"

@@ -1,0 +1,93 @@
+# ============================================================
+# TIẾN ĐỘ MỞ KHÓA ECONOMYSHOP (04_level_shop/shop_unlock_gui.sk)
+# Lệnh: /shopcap (/mokhoa) — mở khóa mua trực tiếp trong /shop qua SmpSqliteDB
+# ============================================================
+
+options:
+    shop-title: &6&l✦ SHOP MỞ KHÓA THEO CẤP ✦
+
+function shopSetProgressSlot(gui: inventory, p: player, slot: number, icon: item, matKey: text):
+    set {_st} to shop unlock status of {_matKey} for {_p}
+    set {_reqLv} to shop unlock req level of {_matKey}
+    set {_reqKey} to shop unlock req key of {_matKey}
+    set {_setName} to shop unlock set name of {_matKey}
+    set {_curLv} to lvGet({_p})
+    set {_lvLine} to "&c✖ LV %{_curLv}% / %{_reqLv}%"
+    set {_discLine} to "&c✖ Chưa từng kiếm: &f%{_reqKey}%"
+    if {_st} is "OK":
+        set {_lvLine} to "&a✔ LV %{_curLv}% / %{_reqLv}%"
+        set {_discLine} to "&a✔ Đã từng kiếm: &f%{_reqKey}%"
+        set slot {_slot} of {_gui} to {_icon} named "&a&l%{_setName}% &2[ĐÃ MỞ]" with lore {_lvLine}, {_discLine} and "&aĐã mở mua trong /shop"
+        stop
+    if {_st} is "DISC":
+        set {_lvLine} to "&a✔ LV %{_curLv}% / %{_reqLv}%"
+    else if {_st} is "LV":
+        set {_discLine} to "&a✔ Đã từng kiếm: &f%{_reqKey}%"
+    set slot {_slot} of {_gui} to 1 of gray dye named "&7%{_setName}% &c[KHÓA]" with lore {_lvLine}, {_discLine} and "&8Đủ 2 điều kiện để mở mua /shop"
+
+function openUnlockShopGUI(p: player):
+    set {_gui} to chest inventory with 5 rows named "{@shop-title}"
+    loop integers from 0 to 44:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_discCount} to discovered count of {_p}
+    set slot 4 of {_gui} to 1 of emerald named "&6&lTiến Độ Mở Khóa /shop" with lore "&7LV: &e%lvGet({_p})% &8| &7Đã kiếm: &a%{_discCount}% &7loại" and "&8Cần đủ LV + đã từng kiếm vật phẩm gốc"
+    shopSetProgressSlot({_gui}, {_p}, 10, 1 of oak log, "oak_log")
+    shopSetProgressSlot({_gui}, {_p}, 11, 1 of cobblestone, "cobblestone")
+    shopSetProgressSlot({_gui}, {_p}, 12, 1 of spruce log, "spruce_log")
+    shopSetProgressSlot({_gui}, {_p}, 13, 1 of wheat, "wheat")
+    shopSetProgressSlot({_gui}, {_p}, 14, 1 of birch log, "birch_log")
+    shopSetProgressSlot({_gui}, {_p}, 15, 1 of jungle log, "jungle_log")
+    shopSetProgressSlot({_gui}, {_p}, 16, 1 of cobbled deepslate, "cobbled_deepslate")
+    shopSetProgressSlot({_gui}, {_p}, 19, 1 of acacia log, "acacia_log")
+    shopSetProgressSlot({_gui}, {_p}, 20, 1 of cherry log, "cherry_log")
+    shopSetProgressSlot({_gui}, {_p}, 21, 1 of dark oak log, "dark_oak_log")
+    shopSetProgressSlot({_gui}, {_p}, 22, 1 of copper ingot, "copper_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 23, 1 of iron ingot, "iron_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 24, 1 of mangrove log, "mangrove_log")
+    shopSetProgressSlot({_gui}, {_p}, 25, 1 of bamboo, "bamboo")
+    shopSetProgressSlot({_gui}, {_p}, 28, 1 of gold ingot, "gold_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 29, 1 of redstone, "redstone")
+    shopSetProgressSlot({_gui}, {_p}, 30, 1 of quartz, "quartz")
+    shopSetProgressSlot({_gui}, {_p}, 31, 1 of crimson stem, "crimson_stem")
+    shopSetProgressSlot({_gui}, {_p}, 32, 1 of warped stem, "warped_stem")
+    shopSetProgressSlot({_gui}, {_p}, 33, 1 of diamond, "diamond")
+    shopSetProgressSlot({_gui}, {_p}, 34, 1 of netherite ingot, "netherite_ingot")
+    set slot 36 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 38 of {_gui} to 1 of obsidian named "&5&lHắc Diện Thạch" with lore "&7Trạng thái: &e%shop unlock status of "obsidian" for {_p}%" and "&7Cần: &eLV %shop unlock req level of "obsidian"% &7+ &f%shop unlock req key of "obsidian"%"
+    set slot 40 of {_gui} to 1 of chest named "&a&l▶ Mở /shop" with lore "&7Mua/bán tại EconomyShop"
+    set {_spLv} to shop unlock req level of "spawner"
+    set {_spSt} to shop unlock status of "spawner" for {_p}
+    if {_spSt} is "OK":
+        set slot 41 of {_gui} to 1 of spawner named "&a&lSmartSpawner &2[ĐÃ MỞ]" with lore "&a✔ LV %lvGet({_p})% / %{_spLv}%" and "&8Chỉ cần đủ LV"
+    else:
+        set slot 41 of {_gui} to 1 of spawner named "&7SmartSpawner &c[KHÓA]" with lore "&c✖ LV %lvGet({_p})% / %{_spLv}%" and "&8Chỉ cần đủ LV"
+    set slot 42 of {_gui} to 1 of nether star named "&6&lVật Phẩm Huyền Thoại" with lore "&7Trạng thái: &e%shop unlock status of "beacon" for {_p}%" and "&7Cần: &eLV %shop unlock req level of "beacon"% &7+ &f%shop unlock req key of "beacon"%"
+    set slot 44 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@shop-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 36:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 40:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/shop"
+        else if {_s} is 44:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@shop-title}":
+        cancel event
+
+command /shopcap:
+    aliases: /mokhoa
+    trigger:
+        if sender is a player:
+            openUnlockShopGUI(player)

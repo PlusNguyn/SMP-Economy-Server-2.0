@@ -1,0 +1,177 @@
+# ============================================================
+# BOSS ĐÊM (07_boss_market_sell/night_boss.sk)
+# - Gộp quỹ thưởng tiền của Thần Tài cũ + scale HP/DMG theo số player online
+# - Lệnh: /bossdem (/nightboss) [spawn|kill]
+# ============================================================
+
+options:
+    boss-base-hp: 350
+    boss-hp-per-player: 260
+    boss-max-hp: 5000
+    boss-base-dmg: 10
+    boss-dmg-per-player: 1.8
+    boss-max-dmg: 38
+    boss-base-pot: 80000
+    boss-pot-per-player: 25000
+    boss-kill-bonus: 15000
+
+function emNightBossAlive() :: boolean:
+    if {nb::boss} is set:
+        if {nb::boss} is alive:
+            return true
+    return false
+
+function cleanupNightBoss():
+    emForceLoadClear("nightboss_main")
+    if {nb::boss} is set:
+        delete {nb::boss}
+    delete boss bar with id "survival_events:boss"
+    delete {nb::boss}
+    delete {nb::boss-uuid}
+    delete {nb::pot}
+    delete {nb::dmg::*}
+    delete {nb::names::*}
+    delete {nb::max-hp}
+    delete {nb::cur-dmg}
+    delete {nb::next-true-hit}
+
+function spawnNightBoss(w: world):
+    if {_w} is not set:
+        stop
+    set {_online} to max(1, amount of all players in {_w})
+    if {_online} <= 0:
+        stop
+    cleanupNightBoss()
+    set {_target} to a random player out of all players in {_w}
+    set {_loc} to emFindRandomGroundLoc({_target}, 24)
+    set {_hp} to min({@boss-max-hp}, round({@boss-base-hp} + (({_online} - 1) * {@boss-hp-per-player})))
+    set {_dmg} to min({@boss-max-dmg}, round({@boss-base-dmg} + (({_online} - 1) * {@boss-dmg-per-player})))
+    set {_pot} to round({@boss-base-pot} + (({_online} - 1) * {@boss-pot-per-player}))
+    spawn a zombie at {_loc}
+    set {_boss} to last spawned entity
+    if {_boss} is not set:
+        stop
+    set {_id} to uuid of {_boss}
+    set {nb::boss} to {_boss}
+    set {nb::boss-uuid} to {_id}
+    set {nb::max-hp} to {_hp}
+    set {nb::cur-dmg} to {_dmg}
+    set {nb::pot} to {_pot}
+    set {nb::next-true-hit} to (unix timestamp of now) + 10
+    set persistent data tag "smp:nightboss" of {_boss} to "1"
+    set display name of {_boss} to "&4&l☠ CHÚA TỂ BÓNG ĐÊM &7(%{_hp}% HP • Quỹ %emFormatShortMoney({_pot})%$)"
+    set max health of {_boss} to {_hp}
+    set health of {_boss} to {_hp}
+    equip {_boss} with unbreakable netherite helmet
+    equip {_boss} with unbreakable netherite chestplate
+    equip {_boss} with unbreakable netherite leggings
+    equip {_boss} with unbreakable netherite boots
+    set tool of {_boss} to unbreakable netherite axe
+    execute console command "minecraft:attribute %{_id}% minecraft:scale base set 2.0"
+    execute console command "minecraft:attribute %{_id}% minecraft:attack_damage base set %{_dmg}%"
+    execute console command "minecraft:attribute %{_id}% minecraft:movement_speed base set 0.24"
+    execute console command "minecraft:attribute %{_id}% minecraft:knockback_resistance base set 0.85"
+    execute console command "minecraft:data merge entity %{_id}% {PersistenceRequired:1b,CanPickUpLoot:0b,InWaterTime:-1,DrownedConversionTime:-1}"
+    execute console command "minecraft:bossbar add survival_events:boss {text:""☠ Chúa Tể Bóng Đêm (Quỹ %emFormatShortMoney({_pot})%$) ☠"",color:""red""}"
+    execute console command "minecraft:bossbar set survival_events:boss max %{_hp}%"
+    execute console command "minecraft:bossbar set survival_events:boss value %{_hp}%"
+    execute console command "minecraft:bossbar set survival_events:boss players @a"
+    emForceLoadUpdate("nightboss_main", {_loc})
+    strike lightning effect at {_loc}
+    broadcast "&4[Boss Đêm] &cXuất hiện gần &e%{_target}% &7(X:%round(x-coordinate of {_loc})% Y:%round(y-coordinate of {_loc})% Z:%round(z-coordinate of {_loc})%) &8| &fOnline: &e%{_online}% &8| &cHP: %{_hp}% &8| &6DMG: %{_dmg}% &8| &aQuỹ thưởng: %emFormatMoney({_pot})%$"
+
+on damage with priority monitor:
+    if event is cancelled:
+        stop
+    if {nb::boss-uuid} is not set:
+        stop
+    if uuid of victim is not {nb::boss-uuid}:
+        stop
+    set {_att} to attacker
+    if {_att} is a projectile:
+        set {_att} to shooter of {_att}
+    if {_att} is a player:
+        set {_dmg} to min(final damage, health of victim) * 2
+        set {_au} to uuid of {_att}
+        add {_dmg} to {nb::dmg::%{_au}%}
+        set {nb::names::%{_au}%} to name of {_att}
+    wait 1 tick
+    if {nb::boss} is alive:
+        set {_hp} to round(health of {nb::boss})
+        execute console command "minecraft:bossbar set survival_events:boss value %{_hp}%"
+        emForceLoadUpdate("nightboss_main", location of {nb::boss})
+
+on death:
+    if {nb::boss-uuid} is not set:
+        stop
+    if uuid of victim is not {nb::boss-uuid}:
+        stop
+    set {_pot} to {nb::pot} ? {@boss-base-pot}
+    set {_totalDmg} to 0
+    loop {nb::dmg::*}:
+        add loop-value to {_totalDmg}
+    if {_totalDmg} > 0:
+        broadcast "&4══════════════════════════════════════════════════"
+        broadcast "&6&l★ BOSS ĐÊM ĐÃ BỊ HẠ GỤC! ★"
+        broadcast "&eChia quỹ thưởng &a%emFormatMoney({_pot})%$ &etheo %% sát thương (đã gộp Thần Tài):"
+        loop {nb::dmg::*}:
+            set {_u} to loop-index
+            set {_share} to loop-value / {_totalDmg}
+            set {_payout} to round({_pot} * {_share})
+            if {_payout} > 0:
+                set {_op} to {_u} parsed as offline player
+                emGiveMoney({_op}, {_payout}, "nightboss_pot")
+                broadcast "&7• &e%{nb::names::%{_u}%}% &f(%round({_share} * 100)%%% DMG) → &a+%emFormatMoney({_payout})%$"
+        set {_killer} to attacker
+        if {_killer} is a projectile:
+            set {_killer} to shooter of {_killer}
+        if {_killer} is a player:
+            emGiveMoney({_killer}, {@boss-kill-bonus}, "nightboss_kill")
+            broadcast "&6• Kết liễu: &e%{_killer}% &a+%emFormatMoney({@boss-kill-bonus})%$"
+        broadcast "&4══════════════════════════════════════════════════"
+    play sound "ui.toast.challenge_complete" with volume 1.0 and pitch 1.0 to all players
+    cleanupNightBoss()
+
+every 2 seconds:
+    if emNightBossAlive() is false:
+        stop
+    if (unix timestamp of now) >= ({nb::next-true-hit} ? 0):
+        set {nb::next-true-hit} to (unix timestamp of now) + 10
+        loop all players in radius 10 around location of {nb::boss}:
+            if gamemode of loop-player is survival or adventure:
+                set {_raw} to ({nb::cur-dmg} ? 10) / 2
+                set {_cap} to (max health of loop-player) * 0.4
+                set {_hit} to min({_raw}, {_cap})
+                set {_newHp} to (health of loop-player) - {_hit}
+                if {_newHp} <= 0:
+                    kill loop-player
+                else:
+                    set health of loop-player to {_newHp}
+                send action bar "&4☠ Boss Đêm đánh xuyên giáp!" to loop-player
+                exit loop
+
+on unload:
+    delete boss bar with id "survival_events:boss"
+    if {nb::boss} is set:
+        delete {nb::boss}
+
+command /bossdem [<text>]:
+    aliases: /nightboss
+    trigger:
+        if arg-1 is "spawn":
+            if sender does not have permission "eventmanager.admin":
+                send "&cBạn không có quyền!"
+                stop
+            spawnNightBoss(emWorld())
+            stop
+        if arg-1 is "kill":
+            if sender does not have permission "eventmanager.admin":
+                send "&cBạn không có quyền!"
+                stop
+            cleanupNightBoss()
+            send "&aĐã xóa Boss Đêm."
+            stop
+        if emNightBossAlive() is true:
+            send "&4[Boss Đêm] &cĐang sống! Quỹ thưởng: &a%emFormatMoney({nb::pot})%$ &7| HP tối đa: &e%{nb::max-hp}% &7| DMG: &c%{nb::cur-dmg}%"
+        else:
+            send "&7[Boss Đêm] Hiện chưa xuất hiện (tự gọi vào đêm Pha 4)."

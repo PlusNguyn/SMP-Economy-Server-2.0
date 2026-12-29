@@ -1,0 +1,37 @@
+# ============================================================
+# SỰ KIỆN BỘI THU (03_events/event_harvest.sk)
+# Thu hoạch nông sản chín → cộng tiền trực tiếp & bonus mùa Xuân
+# ============================================================
+
+on break with priority high:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_bt} to type of event-block
+    set {_isCrop} to false
+    if {_bt} is wheat or carrots or potatoes or beetroots:
+        set {_age} to age of event-block
+        if {_bt} is beetroots:
+            if {_age} >= 3:
+                set {_isCrop} to true
+        else if {_age} >= 7:
+            set {_isCrop} to true
+    else if {_bt} is melon or pumpkin or sugar cane or nether wart:
+        set {_isCrop} to true
+    if {_isCrop} is not true:
+        stop
+    set {_loc} to location of event-block
+    if {em::placed::%{_loc}%} is true:
+        delete {em::placed::%{_loc}%}
+        stop
+    if {em::active} is "HARVEST":
+        set {_cropPay} to random integer between 35 and 95
+        emGiveMoney(player, {_cropPay}, "harvest_direct")
+        chance of 40%:
+            loop drops of event-block using player's tool:
+                drop loop-value at {_loc}
+        send action bar "&a[Bội Thu] &e+%emFormatMoney({_cropPay})%$" to player
+    else if fourSeasonId() is 0:
+        chance of 20%:
+            emGiveMoney(player, random integer between 10 and 25, "spring_harvest")

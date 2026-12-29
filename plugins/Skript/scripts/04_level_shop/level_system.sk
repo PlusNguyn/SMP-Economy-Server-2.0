@@ -1,0 +1,241 @@
+# ============================================================
+# HỆ THỐNG CẤP ĐỘ 1–9999 (04_level_shop/level_system.sk)
+# - Công thức XP, lưu/tải SQLite, cộng XP từ kiếm/tiêu tiền/XP/giết quái
+# - Sau LV 999 thưởng XP + tiền mặt trực tiếp
+# - Phạt chết trừ 1–3 cấp (không mất điểm chỉ số)
+# - Đòn chí mạng & đồng bộ attribute chỉ số
+# - Nhận pending XP từ SQLite (EconomyShopGUI/plugin hook)
+# ============================================================
+
+options:
+    prefix: &a[Cấp Độ]&r
+    max-level: 9999
+    # Công thức tiến trình cân bằng (LV 1->2 ~ 136 XP, LV 100 dễ tiếp cận để mở SmartSpawner)
+    xp-base: 100
+    xp-lin: 35
+    xp-quad: 0.6
+    # Hệ số chuyển đổi hành động -> điểm LV
+    earn-money-xp-rate: 0.05
+    spend-money-xp-rate: 0.03
+    vanilla-xp-rate: 3.0
+    # Điểm LV cộng trực tiếp khi hạ quái (không bị Mending nuốt / không lo rơi xa)
+    mob-kill-xp-hostile: 15
+    mob-kill-xp-passive: 5
+    # Trừ cấp khi chết (nhẹ, không mất điểm chỉ số)
+    death-loss-min: 1
+    death-loss-max: 3
+    cap-crit: 60
+
+function lvNeedXp(lv: number) :: number:
+    set {_l} to max(1, floor({_lv}))
+    return round({@xp-base} + ({_l} * {@xp-lin}) + ({_l} * {_l} * {@xp-quad}))
+
+function lvSavePlayer(uuid: text):
+    dbSetNum("lv", "%{_uuid}%_level", {lv::level::%{_uuid}%} ? 1)
+    dbSetNum("lv", "%{_uuid}%_maxlv", {lv::maxlv::%{_uuid}%} ? ({lv::level::%{_uuid}%} ? 1))
+    dbSetNum("lv", "%{_uuid}%_xp", {lv::xp::%{_uuid}%} ? 0)
+    dbSetNum("lv", "%{_uuid}%_pts", {lv::pts::%{_uuid}%} ? 0)
+    dbSetNum("lv", "%{_uuid}%_atk", {lv::stat::%{_uuid}%::atk} ? 0)
+    dbSetNum("lv", "%{_uuid}%_crit", {lv::stat::%{_uuid}%::crit} ? 0)
+    dbSetNum("lv", "%{_uuid}%_hp", {lv::stat::%{_uuid}%::hp} ? 0)
+    dbSetNum("lv", "%{_uuid}%_armor", {lv::stat::%{_uuid}%::armor} ? 0)
+    dbSetNum("lv", "%{_uuid}%_speed", {lv::stat::%{_uuid}%::speed} ? 0)
+    dbSetNum("lv", "%{_uuid}%_luck", {lv::stat::%{_uuid}%::luck} ? 0)
+
+function lvLoadPlayer(uuid: text):
+    set {_curLv} to floor(max(1, dbGetNum("lv", "%{_uuid}%_level", 1)))
+    set {lv::level::%{_uuid}%} to {_curLv}
+    set {lv::maxlv::%{_uuid}%} to floor(max({_curLv}, dbGetNum("lv", "%{_uuid}%_maxlv", {_curLv})))
+    set {lv::xp::%{_uuid}%} to max(0, dbGetNum("lv", "%{_uuid}%_xp", 0))
+    set {lv::pts::%{_uuid}%} to floor(max(0, dbGetNum("lv", "%{_uuid}%_pts", 0)))
+    set {lv::stat::%{_uuid}%::atk} to max(0, dbGetNum("lv", "%{_uuid}%_atk", 0))
+    set {lv::stat::%{_uuid}%::crit} to max(0, dbGetNum("lv", "%{_uuid}%_crit", 0))
+    set {lv::stat::%{_uuid}%::hp} to max(0, dbGetNum("lv", "%{_uuid}%_hp", 0))
+    set {lv::stat::%{_uuid}%::armor} to max(0, dbGetNum("lv", "%{_uuid}%_armor", 0))
+    set {lv::stat::%{_uuid}%::speed} to max(0, dbGetNum("lv", "%{_uuid}%_speed", 0))
+    set {lv::stat::%{_uuid}%::luck} to max(0, dbGetNum("lv", "%{_uuid}%_luck", 0))
+
+function lvGet(p: player) :: number:
+    return {lv::level::%uuid of {_p}%} ? 1
+
+function lvGetXp(p: player) :: number:
+    return {lv::xp::%uuid of {_p}%} ? 0
+
+function lvGetPoints(p: player) :: number:
+    return {lv::pts::%uuid of {_p}%} ? 0
+
+function lvGetStat(p: player, key: text) :: number:
+    return {lv::stat::%uuid of {_p}%::%{_key}%} ? 0
+
+function lvGetLuckBonus(p: player) :: number:
+    set {_luck} to lvGetStat({_p}, "luck")
+    return 1 + min(0.4, {_luck} * 0.004)
+
+function lvSyncAttributes(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_atk} to ({lv::stat::%{_uuid}%::atk} ? 0) * 0.1
+    set {_hp} to ({lv::stat::%{_uuid}%::hp} ? 0) * 0.2
+    set {_armor} to ({lv::stat::%{_uuid}%::armor} ? 0) * 0.08
+    set {_speed} to ({lv::stat::%{_uuid}%::speed} ? 0) * 0.002
+    execute console command "minecraft:attribute %{_uuid}% minecraft:attack_damage modifier remove smp:lv_atk"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:max_health modifier remove smp:lv_hp"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier remove smp:lv_armor"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:movement_speed modifier remove smp:lv_speed"
+    if {_atk} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:attack_damage modifier add smp:lv_atk %{_atk}% add_value"
+    if {_hp} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:max_health modifier add smp:lv_hp %{_hp}% add_value"
+    if {_armor} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier add smp:lv_armor %{_armor}% add_value"
+    if {_speed} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:movement_speed modifier add smp:lv_speed %{_speed}% add_multiplied_base"
+
+function lvAddXp(p: player, rawXp: number):
+    if {_p} is not online:
+        stop
+    if {_rawXp} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {lv::suppress::%{_uuid}%} is true:
+        stop
+    set {_lv} to {lv::level::%{_uuid}%} ? 1
+    if {_lv} >= {@max-level}:
+        stop
+    set {_mult} to charmGetLvXpMultiplier({_p})
+    set {_gain} to round({_rawXp} * {_mult})
+    if {_gain} <= 0:
+        stop
+    add {_gain} to {lv::xp::%{_uuid}%}
+    set {_leveled} to false
+    set {_ptsEarned} to 0
+    if {lv::maxlv::%{_uuid}%} is not set:
+        set {lv::maxlv::%{_uuid}%} to {lv::level::%{_uuid}%} ? 1
+    while ({lv::xp::%{_uuid}%} >= lvNeedXp({lv::level::%{_uuid}%})):
+        if {lv::level::%{_uuid}%} >= {@max-level}:
+            set {lv::xp::%{_uuid}%} to 0
+            exit loop
+        subtract lvNeedXp({lv::level::%{_uuid}%}) from {lv::xp::%{_uuid}%}
+        add 1 to {lv::level::%{_uuid}%}
+        set {_leveled} to true
+        set {_newLv} to {lv::level::%{_uuid}%}
+        # Mỗi 10 cấp mới đạt lần đầu cho 1 điểm kỹ năng (chống chết tụt cấp cày lại)
+        if {_newLv} > ({lv::maxlv::%{_uuid}%} ? 1):
+            set {lv::maxlv::%{_uuid}%} to {_newLv}
+            if mod({_newLv}, 10) is 0:
+                add 1 to {lv::pts::%{_uuid}%}
+                add 1 to {_ptsEarned}
+        # Từ sau LV 999: cộng thêm XP & tiền trực tiếp
+        if {_newLv} > 999:
+            set {lv::suppress::%{_uuid}%} to true
+            set {_bonusMoney} to 5000 + (({_newLv} - 999) * 15)
+            set {_bonusXp} to 150 + min(500, floor(({_newLv} - 999) / 10))
+            emGiveMoney({_p}, {_bonusMoney}, "lv_reward")
+            execute console command "minecraft:xp add %name of {_p}% %{_bonusXp}% points"
+            delete {lv::suppress::%{_uuid}%}
+            send "{@prefix} &eMốc >999! &a+%emFormatMoney({_bonusMoney})%$ &7& &b+%{_bonusXp}% XP&7!" to {_p}
+    if {_leveled} is true:
+        lvSavePlayer({_uuid})
+        play sound "entity.player.levelup" with volume 0.9 and pitch 1.1 to {_p}
+        set {_curLv} to {lv::level::%{_uuid}%}
+        if {_ptsEarned} > 0:
+            send "{@prefix} &a&lLÊN CẤP! &fLV: &e%{_curLv}% &7| &a+%{_ptsEarned}% điểm kỹ năng &f(Có: &e%{lv::pts::%{_uuid}%}%&f) &8— mở /capdo để chọn!" to {_p}
+        else if {_curLv} < {@max-level}:
+            set {_nextMil} to (floor({_curLv} / 10) + 1) * 10
+            send "{@prefix} &a&lLÊN CẤP! &fLV: &e%{_curLv}% &8(Mốc +1 điểm tiếp: LV %{_nextMil}%)" to {_p}
+        else:
+            send "{@prefix} &a&lLÊN CẤP TỐI ĐA! &fLV: &e%{_curLv}%" to {_p}
+    else:
+        dbSetNum("lv", "%{_uuid}%_xp", {lv::xp::%{_uuid}%})
+        set {_curLv} to {lv::level::%{_uuid}%} ? 1
+        set {_curXp} to {lv::xp::%{_uuid}%} ? 0
+        set {_needXp} to lvNeedXp({_curLv})
+        set {_pct} to round(min(100, ({_curXp} / max(1, {_needXp})) * 100))
+        send action bar "&a+%{_gain}% điểm LV &7(%emFormatMoney({_curXp})%/%emFormatMoney({_needXp})% • %{_pct}%%%)" to {_p}
+
+function lvOnEarnMoney(p: player, amount: number):
+    set {_xp} to {_amount} * {@earn-money-xp-rate}
+    if {_xp} > 0:
+        lvAddXp({_p}, min(5000, {_xp}))
+
+function lvOnSpendMoney(p: player, amount: number):
+    set {_xp} to {_amount} * {@spend-money-xp-rate}
+    if {_xp} > 0:
+        lvAddXp({_p}, min(5000, {_xp}))
+
+on experience increase with priority monitor:
+    if {lv::suppress::%uuid of player%} is true:
+        stop
+    set {_xpTxt} to "%event-experience%" in lower case
+    if {_xpTxt} is "xp" or "experience":
+        set {_xpAmt} to 1
+    else:
+        replace all " experience" with "" in {_xpTxt}
+        replace all " xp" with "" in {_xpTxt}
+        replace all " points" with "" in {_xpTxt}
+        replace all " " with "" in {_xpTxt}
+        set {_xpAmt} to ({_xpTxt} parsed as number) ? 0
+    if {_xpAmt} > 0:
+        lvAddXp(player, {_xpAmt} * {@vanilla-xp-rate})
+
+# Cộng trực tiếp điểm LV khi giết quái (kể cả khi mặc Mending hoặc cầu XP rơi xa)
+on death with priority monitor:
+    if victim is a player:
+        stop
+    if attacker is not a player:
+        stop
+    if victim is a monster or a slime or a magma cube or a ghast or a phantom or a shulker or a hoglin:
+        lvAddXp(attacker, {@mob-kill-xp-hostile})
+    else:
+        lvAddXp(attacker, {@mob-kill-xp-passive})
+
+# Phạt chết: trừ ngẫu nhiên nhẹ 1–3 cấp, KHÔNG mất điểm chỉ số / kỹ năng!
+on death of player:
+    set {_uuid} to uuid of victim
+    if charmConsumeDeathShield(victim) is true:
+        send "{@prefix} &bBùa Hộ Thân đã bảo vệ bạn khỏi bị trừ cấp!" to victim
+        stop
+    set {_curLv} to {lv::level::%{_uuid}%} ? 1
+    if {_curLv} <= 1:
+        stop
+    set {_loss} to random integer between {@death-loss-min} and {@death-loss-max}
+    set {_newLv} to max(1, {_curLv} - {_loss})
+    set {lv::level::%{_uuid}%} to {_newLv}
+    set {lv::xp::%{_uuid}%} to 0
+    lvSavePlayer({_uuid})
+    send "{@prefix} &cBạn đã tử trận và bị trừ &e%({_curLv} - {_newLv})% &ccấp (LV &f%{_curLv}% &7→ &e%{_newLv}%&c). &aĐiểm chỉ số / kỹ năng vẫn được giữ nguyên!" to victim
+
+# Đòn chí mạng từ chỉ số Crit
+on damage with priority high:
+    if attacker is not a player:
+        stop
+    set {_crit} to min({@cap-crit}, lvGetStat(attacker, "crit") * 0.2)
+    if {_crit} > 0:
+        chance of {_crit}%:
+            set damage to damage * 1.65
+            send action bar "&c&l✦ CHÍ MẠNG!" to attacker
+
+on join:
+    set {_uuid} to uuid of player
+    lvLoadPlayer({_uuid})
+    wait 5 ticks
+    if player is online:
+        lvSyncAttributes(player)
+
+on quit:
+    lvSavePlayer(uuid of player)
+
+on load:
+    loop all players:
+        lvLoadPlayer(uuid of loop-player)
+        lvSyncAttributes(loop-player)
+
+# Nhận pending XP được plugin Java (EconomyShopGUI hook) đẩy vào SQLite
+every 2 seconds:
+    loop all players:
+        set {_u} to uuid of loop-player
+        set {_pend} to dbGetNum("lv_pending", {_u}, 0)
+        if {_pend} > 0:
+            dbDel("lv_pending", {_u})
+            lvAddXp(loop-player, {_pend})

@@ -1,0 +1,61 @@
+# ============================================================
+# CHỢ ĐẶC BIỆT — MENU GỘP NHANH (06_special_shop/cho_hub.sk)
+# Lệnh: /cho (mở 3 hệ thống bản cũ: /vongquay, /bian, /choden + /homqua)
+# ============================================================
+
+options:
+    cho-title: &5&l✦ CHỢ ĐẶC BIỆT (GỘP 3 TRONG 1) ✦
+
+function wheelSeasonCycle() :: number:
+    return floor(max(0, {em::day} ? 0) / 8)
+
+function openMergedChoGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@cho-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set slot 11 of {_gui} to 1 of nether star named "&6&lVòng Quay 12 Ô (/vongquay)" with lore "&712 ô • 13 bùa đặc biệt • vé miễn phí" and "&7Làm mới mỗi mùa giải"
+    set slot 13 of {_gui} to 1 of ender chest named "&5&lShop Bí Ẩn (/bian)" with lore "&72 bùa • 1 trang bị hiếm • 7 gói tiếp tế" and "&7Xoay vòng mỗi mùa giải"
+    set slot 15 of {_gui} to 1 of obsidian named "&8&lChợ Đen (/choden)" with lore "&7Thương nhân lang thang (nghỉ 2h / mở 30p)" and "&78 món riêng mỗi người chơi"
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 22 of {_gui} to 1 of chest named "&e&lHộp Quà Bí Ẩn (/homqua)" with lore "&7Mở định kỳ • nhận tiền & quỹ cộng dồn"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@cho-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            close inventory of player
+            wait 1 tick
+            openVongQuayGUI(player)
+        else if {_s} is 13:
+            close inventory of player
+            wait 1 tick
+            openMysteryShop(player)
+        else if {_s} is 15:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/choden"
+        else if {_s} is 18:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 22:
+            close inventory of player
+            wait 1 tick
+            openHomQuaGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@cho-title}":
+        cancel event
+
+command /cho:
+    aliases: /chobian
+    trigger:
+        if sender is a player:
+            openMergedChoGUI(player)

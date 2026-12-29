@@ -1,0 +1,406 @@
+# ============================================================
+# LÒ RÈN ĐÔI QUẶNG & SAO NETHER (05_upgrade_charms/ren_doi.sk)
+# Copy cơ chế Rèn Đôi từ cuocdoi.sk, chuyển sang 5 vật phẩm vanilla:
+#   • Sắt (Iron Ingot)
+#   • Vàng (Gold Ingot)
+#   • Kim Cương (Diamond)
+#   • Netherite (Netherite Ingot)
+#   • Nether Star (Nether Star)
+#
+# Cơ chế Rèn Đôi:
+#   • Đặt 1 item vào lò -> nhân đôi: 1 → 2 → 4 → 8 → 16 → 32 → 64 (6 bậc)
+#   • Tỷ lệ từng bậc (đúng theo cuocdoi.sk):
+#       Bậc 1 (1→2):   55%
+#       Bậc 2 (2→4):   50%
+#       Bậc 3 (4→8):   45%
+#       Bậc 4 (8→16):  40%
+#       Bậc 5 (16→32): 35%
+#       Bậc 6 (32→64): 30%
+#     => Xác suất lên 64 từ 1 item = 0.55×0.50×0.45×0.40×0.35×0.30 ≈ 0.52% (~1/192 ≈ 1 trong 200 lần!)
+#   • Thắng: nhận tối đa 64 item cùng loại (rút bất kỳ lúc nào!)
+#   • Thua: MẤT TẤT CẢ (vỡ phôi)
+#   • Hỗ trợ: Bùa Bảo Hiểm (hoàn 50% số quặng bị vỡ) & Lá Bài Gian Lận (100% thắng 1 lần / phôi) — DÙNG ĐỒNG THỜI ĐƯỢC!
+# Lệnh: /rendoi (/renquang, /cuocdoi, /rdo) [lay | nhan]
+# ============================================================
+
+options:
+    prefix: &6[Lò Rèn Đôi]&r
+    gui-title: &6&l⚒ LÒ RÈN ĐÔI QUẶNG ⚒
+    max-step: 6
+    max-qty: 64
+    chance-d1: 55
+    chance-d2: 50
+    chance-d3: 45
+    chance-d4: 40
+    chance-d5: 35
+    chance-d6: 30
+    insurance-refund: 0.5
+
+function renDoiChance(nextStep: number) :: number:
+    if {_nextStep} is 1:
+        return {@chance-d1}
+    if {_nextStep} is 2:
+        return {@chance-d2}
+    if {_nextStep} is 3:
+        return {@chance-d3}
+    if {_nextStep} is 4:
+        return {@chance-d4}
+    if {_nextStep} is 5:
+        return {@chance-d5}
+    if {_nextStep} is 6:
+        return {@chance-d6}
+    return 0
+
+function renDoiQtyForStep(step: number) :: number:
+    if {_step} <= 0:
+        return 1
+    if {_step} is 1:
+        return 2
+    if {_step} is 2:
+        return 4
+    if {_step} is 3:
+        return 8
+    if {_step} is 4:
+        return 16
+    if {_step} is 5:
+        return 32
+    return 64
+
+function renDoiItemLabel(key: text) :: text:
+    if {_key} is "iron":
+        return "&fThỏi Sắt"
+    if {_key} is "gold":
+        return "&6Thỏi Vàng"
+    if {_key} is "diamond":
+        return "&bKim Cương"
+    if {_key} is "netherite":
+        return "&4Thỏi Netherite"
+    if {_key} is "star":
+        return "&eNether Star"
+    return "Vật phẩm"
+
+function renDoiItemUnitPrice(key: text) :: number:
+    if {_key} is "iron":
+        return 120
+    if {_key} is "gold":
+        return 180
+    if {_key} is "diamond":
+        return 600
+    if {_key} is "netherite":
+        return 18000
+    if {_key} is "star":
+        return 30000
+    return 0
+
+function renDoiBuildItem(key: text, amt: number) :: item:
+    set {_q} to max(1, min({@max-qty}, floor({_amt})))
+    if {_key} is "iron":
+        return {_q} of iron ingot
+    if {_key} is "gold":
+        return {_q} of gold ingot
+    if {_key} is "diamond":
+        return {_q} of diamond
+    if {_key} is "netherite":
+        return {_q} of netherite ingot
+    if {_key} is "star":
+        return {_q} of nether star
+    return air
+
+function renDoiMatchesKey(it: item, key: text) :: boolean:
+    if {_it} is air:
+        return false
+    if text data tag "survival_events:charm" of {_it} is set:
+        return false
+    if text data tag "survival_events:vip_item" of {_it} is set:
+        return false
+    if {_key} is "iron":
+        if type of {_it} is iron ingot:
+            return true
+    else if {_key} is "gold":
+        if type of {_it} is gold ingot:
+            return true
+    else if {_key} is "diamond":
+        if type of {_it} is diamond:
+            return true
+    else if {_key} is "netherite":
+        if type of {_it} is netherite ingot:
+            return true
+    else if {_key} is "star":
+        if type of {_it} is nether star:
+            return true
+    return false
+
+function renDoiHandKey(it: item) :: text:
+    if renDoiMatchesKey({_it}, "iron") is true:
+        return "iron"
+    if renDoiMatchesKey({_it}, "gold") is true:
+        return "gold"
+    if renDoiMatchesKey({_it}, "diamond") is true:
+        return "diamond"
+    if renDoiMatchesKey({_it}, "netherite") is true:
+        return "netherite"
+    if renDoiMatchesKey({_it}, "star") is true:
+        return "star"
+    return ""
+
+function renDoiCountInInv(p: player, key: text) :: number:
+    set {_total} to 0
+    loop integers from 0 to 35:
+        set {_it} to slot loop-value of {_p}'s inventory
+        if renDoiMatchesKey({_it}, {_key}) is true:
+            add item amount of {_it} to {_total}
+    return {_total}
+
+function renDoiTakeOne(p: player, key: text) :: boolean:
+    loop integers from 0 to 35:
+        set {_slot} to loop-value
+        set {_it} to slot {_slot} of {_p}'s inventory
+        if renDoiMatchesKey({_it}, {_key}) is true:
+            set {_amt} to item amount of {_it}
+            if {_amt} <= 1:
+                set slot {_slot} of {_p}'s inventory to air
+            else:
+                set item amount of {_it} to ({_amt} - 1)
+                set slot {_slot} of {_p}'s inventory to {_it}
+            return true
+    return false
+
+function renDoiReset(uuid: text):
+    delete {rendoi::active::%{_uuid}%}
+    delete {rendoi::key::%{_uuid}%}
+    delete {rendoi::step::%{_uuid}%}
+    delete {rendoi::cheat-used::%{_uuid}%}
+
+function renDoiCashOut(p: player):
+    set {_uuid} to uuid of {_p}
+    if {rendoi::active::%{_uuid}%} is not true:
+        stop
+    set {_key} to {rendoi::key::%{_uuid}%}
+    set {_step} to {rendoi::step::%{_uuid}%} ? 0
+    set {_qty} to renDoiQtyForStep({_step})
+    set {_it} to renDoiBuildItem({_key}, {_qty})
+    set {_label} to renDoiItemLabel({_key})
+    renDoiReset({_uuid})
+    vqGiveItemSafe({_p}, {_it}, "%{_qty}%x %{_label}%")
+    play sound "entity.player.levelup" with volume 0.9 and pitch 1.25 to {_p}
+    send "{@prefix} &aĐã rút thành công &e%{_qty}%x %uncolored {_label}%&a!" to {_p}
+
+function renDoiStartSession(p: player, key: text):
+    set {_uuid} to uuid of {_p}
+    if {rendoi::active::%{_uuid}%} is true:
+        send "{@prefix} &eBạn đang có phôi trong lò! Hãy rèn tiếp hoặc rút ra trước." to {_p}
+        stop
+    if renDoiTakeOne({_p}, {_key}) is false:
+        send "{@prefix} &cBạn không có &f1x %uncolored renDoiItemLabel({_key})% &ctrong túi đồ!" to {_p}
+        play sound "block.note_block.bass" with volume 0.8 and pitch 0.8 to {_p}
+        stop
+    set {rendoi::active::%{_uuid}%} to true
+    set {rendoi::key::%{_uuid}%} to {_key}
+    set {rendoi::step::%{_uuid}%} to 0
+    delete {rendoi::cheat-used::%{_uuid}%}
+    play sound "block.anvil.place" with volume 0.8 and pitch 1.1 to {_p}
+    send "{@prefix} &aĐã nạp &f1x %uncolored renDoiItemLabel({_key})% &avào Lò Rèn Đôi! &7(Tối đa {@max-qty}x • Thua mất tất cả)" to {_p}
+
+function renDoiForge(p: player):
+    set {_uuid} to uuid of {_p}
+    if {rendoi::active::%{_uuid}%} is not true:
+        stop
+    set {_key} to {rendoi::key::%{_uuid}%}
+    set {_curStep} to {rendoi::step::%{_uuid}%} ? 0
+    if {_curStep} >= {@max-step}:
+        renDoiCashOut({_p})
+        stop
+    set {_nextStep} to {_curStep} + 1
+    set {_curQty} to renDoiQtyForStep({_curStep})
+    set {_nextQty} to renDoiQtyForStep({_nextStep})
+    set {_chance} to renDoiChance({_nextStep})
+    set {_label} to renDoiItemLabel({_key})
+
+    set {_win} to false
+    set {_usedCheat} to false
+    if {vq::charm-cheat::%{_uuid}%} is true:
+        if {rendoi::cheat-used::%{_uuid}%} is not true:
+            set {_win} to true
+            set {_usedCheat} to true
+            set {rendoi::cheat-used::%{_uuid}%} to true
+            delete {vq::charm-cheat::%{_uuid}%}
+    if {_usedCheat} is false:
+        set {_roll} to random number between 0 and 100
+        if {_roll} <= {_chance}:
+            set {_win} to true
+
+    if {_win} is true:
+        set {rendoi::step::%{_uuid}%} to {_nextStep}
+        if {_usedCheat} is true:
+            send "{@prefix} &d&l✦ LÁ BÀI GIAN LẬN! &aBảo đảm thắng: &f%{_label}% &e%{_curQty}%x → %{_nextQty}%x&a!" to {_p}
+        else:
+            send "{@prefix} &a&lTHẮNG RÈN ĐÔI! &f%{_label}% &e%{_curQty}%x → &a&l%{_nextQty}%x &7(Bậc %{_nextStep}%/{@max-step} • %{_chance}%%%)" to {_p}
+        if {_nextStep} >= {@max-step}:
+            broadcast ""
+            broadcast "&6&l══════════════════════════════════════════════════"
+            broadcast "&c&l  ★ KỲ TÍCH LÒ RÈN ĐÔI — ĐẠT TỐI ĐA x{@max-qty}! ★"
+            broadcast "{@prefix} &e%name of {_p}% &fvừa đập đôi thành công &f%{_label}% &flên &e&l{@max-qty}x &7(tỷ lệ ~1/192)&f!"
+            broadcast "&6&l══════════════════════════════════════════════════"
+            broadcast ""
+            send title "&6&l★ HUYỀN THOẠI RÈN ĐÔI ★" with subtitle "&e%name of {_p}% &fđạt &6&l{@max-qty}x %uncolored {_label}%&f!" to all players for 5 seconds
+            play sound "ui.toast.challenge_complete" with volume 1.0 and pitch 1.0 to all players
+            play sound "entity.firework_rocket.large_blast" with volume 1.0 and pitch 1.1 to all players
+            renDoiCashOut({_p})
+        else if {_nextStep} is 5:
+            broadcast "{@prefix} &d&l✦ CẬN ĐỈNH! &e%name of {_p}% &fđã rèn đôi &f%{_label}% &flên &6&l32x &7(Bậc 5/6)&f!"
+            send title "&d&l✦ RÈN ĐÔI 32x ✦" with subtitle "&f%{_label}% &7— còn 1 nhát nữa lên 64x!" to {_p} for 3 seconds
+            play sound "block.anvil.use" with volume 1.0 and pitch 1.35 to {_p}
+        else:
+            play sound "block.anvil.use" with volume 0.9 and pitch (1.0 + ({_nextStep} * 0.08)) to {_p}
+    else:
+        # Thua: mất tất cả (có Bùa Bảo Hiểm -> hoàn lại 50% SỐ QUẶNG bị vỡ!)
+        set {_insured} to false
+        set {_refundQty} to 0
+        if {vq::insured::%{_uuid}%} is true:
+            set {_insured} to true
+            delete {vq::insured::%{_uuid}%}
+            set {_refundQty} to max(1, floor({_curQty} * {@insurance-refund}))
+        renDoiReset({_uuid})
+        play sound "entity.item.break" with volume 1.0 and pitch 0.7 to {_p}
+        play sound "block.anvil.destroy" with volume 0.8 and pitch 0.8 to {_p}
+        send "{@prefix} &c&lVỠ PHÔI! &7Bạn đã mất toàn bộ &c%{_curQty}%x %uncolored {_label}% &7(tại bậc %{_nextStep}%/{@max-step} • tỉ lệ %{_chance}%%%)." to {_p}
+        if {_insured} is true:
+            set {_refundItem} to renDoiBuildItem({_key}, {_refundQty})
+            vqGiveItemSafe({_p}, {_refundItem}, "Hoàn 50%% Bùa Bảo Hiểm (%{_refundQty}%x %uncolored {_label}%)")
+            send "{@prefix} &a✦ Bùa Bảo Hiểm đã kích hoạt — hoàn lại &e%{_refundQty}%x %uncolored {_label}% &7(50%% số quặng bị vỡ)&a!" to {_p}
+        if {_nextStep} >= 4:
+            emRawBroadcast("{@prefix} &c%name of {_p}% &7vừa bị vỡ phôi &c%{_curQty}%x %uncolored {_label}% &7khi cố lên &e%{_nextQty}%x&7!")
+
+function renDoiRenderGUI(p: player, gui: inventory):
+    set {_uuid} to uuid of {_p}
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+
+    set slot 4 of {_gui} to 1 of book named "&6&l✦ LÒ RÈN ĐÔI QUẶNG ✦" with lore "&7Nhân đôi: &e1→2→4→8→16→32→64", "&7Tỷ lệ: &f55%% → 50%% → 45%% → 40%% → 35%% → 30%% &8(~0.52%%)", "&c⚠ Thua mất hết (rút bất kỳ lúc nào)", "&bBảo Hiểm: &7hoàn 50%% &8| &dGian Lận: &7thắng 100%% (1 lần)" and "&a✔ Dùng đồng thời cả 2 bùa"
+
+    if {rendoi::active::%{_uuid}%} is not true:
+        # Chọn 1 trong 5 loại item để nạp vào lò
+        set {_keys::*} to "iron", "gold", "diamond", "netherite" and "star"
+        set {_slots::*} to 11, 12, 13, 14 and 15
+        loop integers from 1 to 5:
+            set {_k} to {_keys::%loop-value%}
+            set {_sl} to {_slots::%loop-value%}
+            set {_have} to renDoiCountInInv({_p}, {_k})
+            set {_it} to renDoiBuildItem({_k}, 1)
+            set name of {_it} to "%renDoiItemLabel({_k})% &7(Nạp 1x)"
+            delete {_lore::*}
+            add "&7Trong túi: &e%{_have}%x" to {_lore::*}
+            add "&7Tối đa nhận: &a64x %uncolored renDoiItemLabel({_k})%" to {_lore::*}
+            add "&7Bậc 1 (1→2): &a{@chance-d1}%%" to {_lore::*}
+            add "" to {_lore::*}
+            if {_have} > 0:
+                add "&a▶ Click để nạp 1x vào Lò!" to {_lore::*}
+            else:
+                add "&c✖ Bạn chưa có vật phẩm này!" to {_lore::*}
+            set lore of {_it} to {_lore::*}
+            set slot {_sl} of {_gui} to {_it}
+        set slot 22 of {_gui} to 1 of anvil named "&7Chọn 1 nguyên liệu ở trên để bắt đầu"
+    else:
+        set {_key} to {rendoi::key::%{_uuid}%}
+        set {_step} to {rendoi::step::%{_uuid}%} ? 0
+        set {_curQty} to renDoiQtyForStep({_step})
+        set {_nextStep} to {_step} + 1
+        set {_nextQty} to renDoiQtyForStep({_nextStep})
+        set {_chance} to renDoiChance({_nextStep})
+        set {_label} to renDoiItemLabel({_key})
+
+        set {_display} to renDoiBuildItem({_key}, {_curQty})
+        set name of {_display} to "&e&lPHÔI TRONG LÒ: %{_curQty}%x %uncolored {_label}%"
+        set lore of {_display} to "&7Bậc hiện tại: &f%{_step}% / {@max-step}", "&7Mục tiêu kế tiếp: &a%{_nextQty}%x &8(tỉ lệ &e%{_chance}%%%&8)" and "&7Giá trị ước tính: &6%emFormatMoney(renDoiItemUnitPrice({_key}) * {_curQty})%$"
+        set slot 13 of {_gui} to {_display}
+
+        # Nút Rèn Đôi
+        set {_cheatLine} to "&8(Chưa bật Lá Bài Gian Lận)"
+        if {vq::charm-cheat::%{_uuid}%} is true:
+            if {rendoi::cheat-used::%{_uuid}%} is not true:
+                set {_cheatLine} to "&d&l✦ Lá Bài Gian Lận SẴN SÀNG (100%% thắng)!"
+        set {_forgeBtn} to 1 of anvil named "&c&l⚒ RÈN ĐÔI: %{_curQty}%x → %{_nextQty}%x" with lore "&7Tỉ lệ thành công: &e%{_chance}%%%", "&cThất bại: MẤT TOÀN BỘ %{_curQty}%x!", {_cheatLine}, "" and "&e▶ Nhấp để đập búa ngay!"
+        set slot 20 of {_gui} to {_forgeBtn}
+
+        # Nút Rút Về Túi
+        set {_takeBtn} to 1 of chest named "&a&l✔ RÚT %{_curQty}%x VỀ TÚI" with lore "&7Dừng lại an toàn & nhận &a%{_curQty}%x %uncolored {_label}%", "&8(Tự chuyển vào /tui nếu túi đầy)" and "&a▶ Nhấp để rút ngay!"
+        set slot 24 of {_gui} to {_takeBtn}
+
+    # Trạng thái bùa
+    set {_buaIns} to "&8Chưa gắn"
+    if {vq::insured::%{_uuid}%} is true:
+        set {_buaIns} to "&aĐang bật (hoàn 50%% số quặng vỡ)"
+    set {_buaCheat} to "&8Chưa bật"
+    if {vq::charm-cheat::%{_uuid}%} is true:
+        set {_buaCheat} to "&dĐang bật (100%% thắng • 1 lần/phôi)"
+    set slot 31 of {_gui} to 1 of amethyst shard named "&d&lBùa Hỗ Trợ Lò Rèn" with lore "&7• Bảo Hiểm: %{_buaIns}%", "&7• Lá Bài Gian Lận: %{_buaCheat}%", "&a✔ Dùng đồng thời cả 2 bùa được!" and "&8(Mua từ /vongquay, /bian, /choden)"
+
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+
+function openRenDoiGUI(p: player):
+    set {_gui} to chest inventory with 4 rows named "{@gui-title}"
+    renDoiRenderGUI({_p}, {_gui})
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 27:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+            stop
+        if {_s} is 35:
+            close inventory of player
+            stop
+        set {_uuid} to uuid of player
+        if {rendoi::active::%{_uuid}%} is not true:
+            set {_key} to ""
+            if {_s} is 11:
+                set {_key} to "iron"
+            else if {_s} is 12:
+                set {_key} to "gold"
+            else if {_s} is 13:
+                set {_key} to "diamond"
+            else if {_s} is 14:
+                set {_key} to "netherite"
+            else if {_s} is 15:
+                set {_key} to "star"
+            if {_key} is not "":
+                renDoiStartSession(player, {_key})
+                renDoiRenderGUI(player, player's current inventory)
+        else:
+            if {_s} is 20:
+                renDoiForge(player)
+                renDoiRenderGUI(player, player's current inventory)
+            else if {_s} is 24:
+                renDoiCashOut(player)
+                renDoiRenderGUI(player, player's current inventory)
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+command /rendoi [<text>]:
+    aliases: /renquang, /cuocdoi, /rdo
+    executable by: players
+    trigger:
+        if arg-1 is "lay" or "nhan" or "claim":
+            if {rendoi::active::%uuid of player%} is true:
+                renDoiCashOut(player)
+            else:
+                send "{@prefix} &7Bạn không có phôi nào đang nằm trong Lò Rèn Đôi."
+            stop
+        openRenDoiGUI(player)

@@ -1,0 +1,21 @@
+# ============================================================
+# SỰ KIỆN ĐÁNH QUÁI (03_events/event_combat.sk)
+# Hạ quái vật trong sự kiện COMBAT hoặc đêm mùa Đông
+# ============================================================
+
+on death:
+    if victim is not a monster:
+        stop
+    if text data tag "smp:nightboss" of victim is set:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    if {em::active} is "COMBAT":
+        set {_pay} to random integer between 120 and 380
+        if fourSeasonId() is 3:
+            set {_pay} to round({_pay} * 1.35)
+        emGiveMoney({_killer}, {_pay}, "combat_event")
+        send action bar "&c[Đánh Quái] &a+%emFormatMoney({_pay})%$" to {_killer}

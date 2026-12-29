@@ -1,0 +1,44 @@
+# ============================================================
+# NGÀY KIẾN THIẾT (03_events/event_builders_day.sk)
+# Buff giảm độ đói, đào nhanh I, tốc độ I & giảm 50% quái mặt đất
+# Lệnh: /kienthiet
+# ============================================================
+
+function startBuildersDayEvent():
+    set {kienthiet::active} to true
+    set {_name} to emActiveEventName()
+    broadcast "&a══════════════════════════════════════════════════"
+    broadcast "&a&l✦ %{_name}% &7(Kiến Thiết) &a&l✦"
+    broadcast "&fBuff toàn server: &eĐào nhanh I&f, &bTốc độ I&f, &aGiảm độ đói &fvà giảm 50%% quái mặt đất!"
+    broadcast "&a══════════════════════════════════════════════════"
+    send title "&a&l%{_name}%" with subtitle "&fKiến Thiết • Đào nhanh • Tốc độ • Giảm đói!" to all players for 4 seconds
+    play sound "block.beacon.activate" with volume 0.9 and pitch 1.2 to all players
+
+function endBuildersDayEvent():
+    delete {kienthiet::active}
+    play sound "block.beacon.deactivate" with volume 0.7 and pitch 1.0 to all players
+
+every 20 seconds:
+    {em::active} is "BUILDERS_DAY"
+    {kienthiet::active} is true
+    loop all players:
+        if food level of loop-player < 20:
+            set food level of loop-player to min(20, (food level of loop-player) + 1)
+
+on spawn:
+    if {em::active} is not "BUILDERS_DAY":
+        stop
+    if spawn reason is not natural:
+        stop
+    if event-entity is not a monster:
+        stop
+    if sky light level at event-location > 0:
+        chance of 50%:
+            cancel event
+
+command /kienthiet:
+    trigger:
+        if {em::active} is "BUILDERS_DAY":
+            send "&a[Kiến Thiết] Đang diễn ra! Đào nhanh I, Tốc độ I, giảm độ đói & giảm 50%% quái mặt đất."
+        else:
+            send "&7[Kiến Thiết] Hiện không diễn ra."

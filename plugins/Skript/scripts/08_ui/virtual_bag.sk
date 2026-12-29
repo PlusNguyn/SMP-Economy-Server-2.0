@@ -1,0 +1,368 @@
+# ============================================================
+# KHO NHẬN THƯỞNG / TÚI ĐỒ ẢO (08_ui/virtual_bag.sk)
+# - Lệnh: /tui (/kho) [admin addvirtual|testbox|count]
+# - HỘP THƯ 1 CHIỀU (chỉ rút ra, KHÔNG gửi vào) — chống dupe tuyệt đối
+# - Lưu trong 2 bảng SQLite riêng (tui_mailbox, tui_virtual) trong smp_data.db
+#   → Tách biệt 100% khỏi world / playerdata / level.dat / variables.csv
+# - Hàng 1-3 (0..26): vật phẩm chờ nhận (có phân trang)
+# - Hàng 4 (27..35): Giỏ Cá (/cauca), Tab Vật Phẩm Ảo, Nhận Tất Cả, Làm Mới, Đóng
+# ============================================================
+
+options:
+    prefix: &6[Kho Thưởng]&r
+    gui-title: &6&l✦ KHO NHẬN THƯỞNG (/TUI) ✦
+    virt-gui-title: &d&l✦ VẬT PHẨM ẢO CỘNG DỒN ✦
+    page-size: 27
+
+# ============================================================
+# 1. HÀM PHÁT ĐỒ AN TOÀN (DÙNG CHUNG TOÀN SERVER)
+#    Túi đủ chỗ → đưa thẳng vào túi thật
+#    Túi đầy / offline → cất vào hộp thư SQLite /tui
+# ============================================================
+function vqGiveItemSafe(p: player, it: item, source: text = "Hệ thống") :: boolean:
+    if {_it} is not set:
+        return false
+    if {_it} is air:
+        return false
+    if {_p} is online:
+        set {_canFit} to tui can fit {_it} for {_p}
+        if {_canFit} is true:
+            give {_it} to {_p}
+            return true
+    store tui mailbox item {_it} for {_p} source {_source}
+    if {_p} is online:
+        set {_cnt} to tui mailbox count for {_p}
+        send "{@prefix} &eTúi đồ đầy! Đã cất phần thưởng từ &f%{_source}% &evào &a/tui &7(đang chờ: &e%{_cnt}% món&7)." to {_p}
+        play sound "block.barrel.close" with volume 0.7 and pitch 1.3 to {_p}
+    return false
+
+function tuiVirtualLabel(key: text) :: text:
+    if {_key} is "wheel_ticket":
+        return "&eVé Vòng Quay"
+    if {_key} is "box_ticket":
+        return "&6Vé Hộp Quà Bí Ẩn"
+    if {_key} is "charm_token":
+        return "&dĐiểm Đổi Bùa"
+    if {_key} is "event_point":
+        return "&bĐiểm Sự Kiện"
+    return "&f%{_key}%"
+
+function tuiVirtualDesc(key: text) :: text:
+    if {_key} is "wheel_ticket":
+        return "&7Tự động trừ 1 vé thay tiền khi quay /cho"
+    if {_key} is "box_ticket":
+        return "&7Tích lũy cho sự kiện Hộp Quà Bí Ẩn"
+    if {_key} is "charm_token":
+        return "&7Điểm ảo không chiếm ô túi đồ"
+    if {_key} is "event_point":
+        return "&7Điểm thưởng tích lũy từ sự kiện"
+    return "&7Vật phẩm ảo lưu riêng trong SQLite"
+
+function tuiVirtualIcon(key: text) :: item:
+    if {_key} is "wheel_ticket":
+        return 1 of paper
+    if {_key} is "box_ticket":
+        return 1 of gold nugget
+    if {_key} is "charm_token":
+        return 1 of amethyst shard
+    if {_key} is "event_point":
+        return 1 of emerald
+    return 1 of nether star
+
+# ============================================================
+# 2. THỐNG KÊ NHANH GIỎ CÁ (/cauca) CHO NÚT ĐIỀU HƯỚNG
+# ============================================================
+function tuiGetFishTotalQty(p: player) :: number:
+    set {_total} to 0
+    set {_tiers::*} to "dotbien", "khonglo", "thuyquai" and "thuythan"
+    loop {_tiers::*}:
+        set {_q} to cauca bag qty of loop-value for {_p}
+        add {_q} to {_total}
+    return {_total}
+
+function tuiGetFishTotalValue(p: player) :: number:
+    set {_total} to 0
+    set {_tiers::*} to "dotbien", "khonglo", "thuyquai" and "thuythan"
+    loop {_tiers::*}:
+        set {_tr} to loop-value
+        set {_q} to cauca bag qty of {_tr} for {_p}
+        if {_q} > 0:
+            set {_bv} to cauca bag value of {_tr} for {_p}
+            add fishCalcSellValue({_p}, {_q}, {_bv}) to {_total}
+    return {_total}
+
+# ============================================================
+# 3. GIAO DIỆN CHÍNH /tui (4 HÀNG — 36 SLOT)
+# ============================================================
+function openTuiGUI(p: player, page: number = 1):
+    set {_uuid} to uuid of {_p}
+    set {_totalItems} to tui mailbox count for {_p}
+    set {_totalPages} to max(1, ceil({_totalItems} / {@page-size}))
+    set {_curPage} to max(1, min({_totalPages}, floor({_page})))
+    set {tui::page::%{_uuid}%} to {_curPage}
+    delete {tui::slot-id::%{_uuid}%::*}
+
+    set {_gui} to chest inventory with 4 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 27 to 35:
+        set slot loop-value of {_gui} to {_pane}
+
+    # --- HÀNG 1-3 (0..26): VẬT PHẨM CHỜ NHẬN ---
+    set {_ids::*} to tui mailbox ids page {_curPage} size {@page-size} for {_p}
+    if size of {_ids::*} > 0:
+        set {_slot} to 0
+        loop {_ids::*}:
+            set {_mid} to loop-value
+            set {_preview} to tui mailbox item id {_mid} for {_p}
+            if {_preview} is set:
+                set {_src} to tui mailbox source id {_mid} for {_p}
+                set {_lore::*} to lore of {_preview}
+                add "" to {_lore::*}
+                add "&7Nguồn: &e%{_src}%" to {_lore::*}
+                add "&8Hộp thư 1 chiều (chỉ nhận ra)" to {_lore::*}
+                add "&a▶ Click để nhận về túi" to {_lore::*}
+                set lore of {_preview} to {_lore::*}
+                set slot {_slot} of {_gui} to {_preview}
+                set {tui::slot-id::%{_uuid}%::%{_slot}%} to {_mid}
+                add 1 to {_slot}
+    else:
+        set slot 13 of {_gui} to 1 of chest named "&7Hộp Thư Đang Trống" with lore "&8Không có phần thưởng nào bị kẹt.", "&7Khi túi đồ đầy, vật phẩm thưởng sẽ tự động" and "&7được cất an toàn tại đây (SQLite)."
+
+    # --- HÀNG 4 (27..35): ĐIỀU HƯỚNG ---
+    if {_curPage} > 1:
+        set slot 27 of {_gui} to 1 of arrow named "&e◀ Trang Trước" with lore "&7Trang %{_curPage}% / %{_totalPages}%"
+
+    set {_fQty} to tuiGetFishTotalQty({_p})
+    set {_fVal} to tuiGetFishTotalValue({_p})
+    set {_fDex} to cauca dex discovered total for {_p}
+    set slot 28 of {_gui} to 1 of tropical fish named "&b&lGiỏ Cá & Bộ Sưu Tập (/cauca)" with lore "&7Cá quý đang giữ: &e%{_fQty}% con", "&7Giá trị ước tính: &a%emFormatMoney({_fVal})%$", "&7Bộ sưu tập: &3%{_fDex}% / 16 ô" and "&e▶ Click để mở /cauca"
+    set slot 29 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+
+    set {_wTicket} to tui virtual qty of "wheel_ticket" for {_p}
+    set {_bTicket} to tui virtual qty of "box_ticket" for {_p}
+    set slot 30 of {_gui} to 1 of amethyst shard named "&d&lTab Vật Phẩm Ảo" with lore "&7Vé Quay: &e%{_wTicket}% &8| &7Vé Hộp Quà: &6%{_bTicket}%", "&7Điểm kỹ năng: &a%lvGetPoints({_p})%" and "&e▶ Click để mở"
+
+    if {_totalItems} > 0:
+        set slot 31 of {_gui} to 1 of emerald named "&a&l✦ NHẬN TẤT CẢ ✦" with lore "&7Đang chờ nhận: &e%{_totalItems}% món", "&7Trang: &f%{_curPage}% / %{_totalPages}%", "&8Tự động bỏ qua món nếu túi hết chỗ" and "&a▶ Click để nhận nhanh!"
+    else:
+        set slot 31 of {_gui} to 1 of emerald named "&7Nhận Tất Cả (0 món)" with lore "&8Hiện không có vật phẩm nào chờ nhận."
+
+    if {_curPage} < {_totalPages}:
+        set slot 33 of {_gui} to 1 of arrow named "&eTrang Sau ▶" with lore "&7Trang %{_curPage}% / %{_totalPages}%"
+
+    set slot 34 of {_gui} to 1 of sunflower named "&a&lLàm Mới" with lore "&7Cập nhật danh sách & giỏ cá"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+# ============================================================
+# 4. TAB VẬT PHẨM ẢO (4 HÀNG — 36 SLOT)
+# ============================================================
+function openTuiVirtualGUI(p: player):
+    set {_gui} to chest inventory with 4 rows named "{@virt-gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+
+    set slot 4 of {_gui} to 1 of book named "&d&l✦ VẬT PHẨM ẢO (SQLITE) ✦" with lore "&7Lưu ngoài túi đồ (không chiếm ô)"
+
+    # Tổng quan chỉ số & bùa đang dùng
+    set {_charmId} to charmActiveId({_p})
+    set {_charmTxt} to "&7Không có"
+    if {_charmId} is not "":
+        set {_charmTxt} to "&d%charmName({_charmId})%"
+    set slot 10 of {_gui} to 1 of experience bottle named "&a&lĐiểm Kỹ Năng" with lore "&7Đang có: &e%lvGetPoints({_p})% &8(10 LV = +1đ)" and "&8Mở /capdo để chọn chỉ số"
+    set slot 11 of {_gui} to 1 of amethyst shard named "&d&lBùa Đang Kích Hoạt" with lore "&7Bùa: %{_charmTxt}%" and "&8Mở /bua để đổi bùa"
+
+    # Hiển thị 3 loại vật phẩm ảo mặc định + các key mở rộng trong SQLite
+    set {_wQty} to tui virtual qty of "wheel_ticket" for {_p}
+    set {_bQty} to tui virtual qty of "box_ticket" for {_p}
+    set {_cQty} to tui virtual qty of "charm_token" for {_p}
+    set slot 13 of {_gui} to 1 of paper named "&e&lVé Vòng Quay" with lore "&7Số lượng: &e%{_wQty}%" and "&7Tự động dùng miễn phí khi quay /cho"
+    set slot 14 of {_gui} to 1 of gold nugget named "&6&lVé Hộp Quà Bí Ẩn" with lore "&7Số lượng: &6%{_bQty}%" and "&7Vật phẩm ảo tích lũy sự kiện"
+    set slot 15 of {_gui} to 1 of emerald named "&d&lĐiểm Đổi Bùa" with lore "&7Số lượng: &d%{_cQty}%" and "&7Lưu an toàn trong SQLite"
+
+    set {_extraSlot} to 19
+    set {_keys::*} to tui virtual keys for {_p}
+    loop {_keys::*}:
+        set {_k} to loop-value
+        if {_k} is "wheel_ticket" or "box_ticket" or "charm_token":
+            continue
+        if {_extraSlot} > 25:
+            exit loop
+        set {_q} to tui virtual qty of {_k} for {_p}
+        set {_ic} to tuiVirtualIcon({_k})
+        set name of {_ic} to tuiVirtualLabel({_k})
+        set lore of {_ic} to "&7Số lượng: &e%{_q}%" and tuiVirtualDesc({_k})
+        set slot {_extraSlot} of {_gui} to {_ic}
+        add 1 to {_extraSlot}
+
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay lại /tui"
+    set slot 28 of {_gui} to 1 of tropical fish named "&b&lGiỏ Cá (/cauca)"
+    set slot 29 of {_gui} to 1 of compass named "&e&l◀ Menu /sukien"
+    set slot 31 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+# ============================================================
+# 5. SỰ KIỆN BẢO VỆ 1 CHIỀU (CHỐNG DUPE) & NHẮC NHỞ
+# ============================================================
+on load:
+    delete {tui::slot-id::*}
+    delete {tui::page::*}
+    loop all players:
+        set {_inv} to name of loop-player's current inventory
+        if {_inv} is "{@gui-title}" or "{@virt-gui-title}":
+            close inventory of loop-player
+
+on unload:
+    delete {tui::slot-id::*}
+    delete {tui::page::*}
+    loop all players:
+        set {_inv} to name of loop-player's current inventory
+        if {_inv} is "{@gui-title}" or "{@virt-gui-title}":
+            close inventory of loop-player
+
+on quit:
+    set {_uuid} to uuid of player
+    delete {tui::slot-id::%{_uuid}%::*}
+    delete {tui::page::%{_uuid}%}
+
+on join:
+    wait 2 seconds
+    if player is online:
+        set {_cnt} to tui mailbox count for player
+        if {_cnt} > 0:
+            send "{@prefix} &eBạn đang có &a%{_cnt}% &evật phẩm thưởng chờ nhận! Gõ &f/tui &ehoặc &f/kho &eđể nhận." to player
+
+on inventory click:
+    set {_title} to name of player's current inventory
+    if {_title} is "{@virt-gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 27:
+            openTuiGUI(player, {tui::page::%uuid of player%} ? 1)
+        else if {_s} is 28:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/cauca"
+        else if {_s} is 29:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 31:
+            openTuiVirtualGUI(player)
+        else if {_s} is 35:
+            close inventory of player
+        stop
+
+    if {_title} is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_uuid} to uuid of player
+        set {_curPage} to {tui::page::%{_uuid}%} ? 1
+        set {_s} to index of event-slot
+        if {_s} >= 0:
+            if {_s} <= 26:
+                set {_mid} to {tui::slot-id::%{_uuid}%::%{_s}%}
+                if {_mid} is set:
+                    set {_res} to claim tui mailbox id {_mid} for player
+                    if {_res} is "OK":
+                        play sound "entity.item.pickup" with volume 0.8 and pitch 1.2 to player
+                        send action bar "&a✔ Đã nhận vật phẩm về túi!" to player
+                    else if {_res} is "FULL":
+                        play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to player
+                        send "{@prefix} &cTúi đồ không đủ chỗ trống! Hãy dọn bớt ô rồi thử lại." to player
+                    openTuiGUI(player, {_curPage})
+                stop
+        if {_s} is 27:
+            if {_curPage} > 1:
+                openTuiGUI(player, {_curPage} - 1)
+        else if {_s} is 28:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/cauca"
+        else if {_s} is 29:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 30:
+            openTuiVirtualGUI(player)
+        else if {_s} is 31:
+            set {_claimed} to claim all tui mailbox for player
+            if {_claimed} > 0:
+                play sound "entity.player.levelup" with volume 0.8 and pitch 1.3 to player
+                send "{@prefix} &aĐã nhận nhanh &e%{_claimed}% &avật phẩm về túi!" to player
+            else:
+                set {_left} to tui mailbox count for player
+                if {_left} > 0:
+                    send "{@prefix} &cTúi đồ đã đầy! Hãy dọn bớt chỗ trống để nhận %{_left}% món còn lại." to player
+                else:
+                    send "{@prefix} &7Hộp thư hiện đang trống." to player
+            openTuiGUI(player, 1)
+        else if {_s} is 33:
+            openTuiGUI(player, {_curPage} + 1)
+        else if {_s} is 34:
+            openTuiGUI(player, {_curPage})
+        else if {_s} is 35:
+            close inventory of player
+
+on inventory drag:
+    set {_title} to name of player's current inventory
+    if {_title} is "{@gui-title}" or "{@virt-gui-title}":
+        cancel event
+
+# ============================================================
+# 6. LỆNH /tui (/kho) & QUẢN TRỊ ADMIN
+# ============================================================
+command /tui [<text>] [<text>] [<text>] [<text>]:
+    aliases: /kho, /hopthu
+    trigger:
+        if arg-1 is "admin":
+            if sender does not have permission "eventmanager.admin":
+                send "{@prefix} &cBạn không có quyền!"
+                stop
+            set {_sub} to (arg-2 ? "") in lower case
+            if {_sub} is "addvirtual":
+                set {_t} to arg-3 parsed as player
+                set {_k} to arg-4
+                if {_t} is not online:
+                    send "{@prefix} &e/tui admin addvirtual <player> <item_key>"
+                    stop
+                if {_k} is not set:
+                    send "{@prefix} &e/tui admin addvirtual <player> <item_key>"
+                    stop
+                add tui virtual {_k} amount 1 for {_t}
+                send "{@prefix} &aĐã cộng +1 vật phẩm ảo &e%{_k}% &acho &f%{_t}%&a."
+                stop
+            if {_sub} is "testbox":
+                set {_t} to arg-3 parsed as player
+                if {_t} is not online:
+                    send "{@prefix} &e/tui admin testbox <player>"
+                    stop
+                store tui mailbox item (1 of diamond) for {_t} source "Admin Test"
+                send "{@prefix} &aĐã gửi 1x Kim Cương vào hộp thư /tui của &f%{_t}%&a."
+                stop
+            if {_sub} is "count":
+                set {_t} to arg-3 parsed as player
+                if {_t} is not online:
+                    send "{@prefix} &e/tui admin count <player>"
+                    stop
+                set {_mc} to tui mailbox count for {_t}
+                send "{@prefix} &f%{_t}% &7có &e%{_mc}% &7món chờ nhận trong /tui."
+                stop
+            send "{@prefix} &e/tui admin addvirtual <player> <key> | testbox <player> | count <player>"
+            stop
+        if sender is not a player:
+            send "{@prefix} Lệnh GUI chỉ dùng trong game. Admin dùng /smpdb tui để xem số dòng bảng."
+            stop
+        if arg-1 is "ao" or "virtual":
+            openTuiVirtualGUI(player)
+        else:
+            openTuiGUI(player, 1)

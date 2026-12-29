@@ -73,6 +73,11 @@ public final class SqliteStore {
         }
     }
 
+    public synchronized Connection getConnection() throws SQLException {
+        ensureOpen();
+        return connection;
+    }
+
     public synchronized String get(String ns, String key) {
         if (ns == null || key == null) {
             return null;

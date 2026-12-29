@@ -14,9 +14,8 @@ echo   ====================================================================
 echo      [SERVER] Nguyen Studio SMP   ^|   [ENGINE] PaperMC   ^|   [MAX] 20
 echo   ====================================================================
 echo.
-echo   ^> Starting server, please wait
+echo   ^> Starting server ....
 echo.
-pause
 
 java -Xms6G -Xmx6G ^
 -XX:+UseG1GC ^

@@ -1,0 +1,405 @@
+# ============================================================
+# 4 MÙA — LÕI & BIOME (02_seasons/seasons_core.sk)
+# - Chu kỳ 4 mùa đồng bộ từ {em::day} & SQLite (1 mùa = 8 ngày Minecraft)
+# - Xuân: giữ bản cũ (4mua.sk)
+# - Hạ: giữ bản cũ (4mua.sk — +12% tỉ lệ hiếm)
+# - Thu: gộp cũ & mới (+25% rơi quặng mới + 18% thưởng thu hoạch/chặt cây cũ + gió giật)
+# - Đông: dùng bản cũ (4mua.sk) nhưng CẤM đóng băng nước toàn overworld
+# ============================================================
+
+options:
+    prefix: &a[4 Mùa]&r
+    summer-rare-mult: 1.12
+    autumn-rare-mult: 1.25
+    autumn-ore-bonus-chance: 25
+    warm-radius: 4
+
+function fourSeasonNsKey(id: number) :: text:
+    if {_id} is 0:
+        return "spring"
+    if {_id} is 1:
+        return "summer"
+    if {_id} is 2:
+        return "fall"
+    return "winter"
+
+function fourSeasonSyncFromNewSeasons():
+    # Đồng bộ trực tiếp từ chu kỳ ngày {em::day} (8 ngày/mùa, khớp với Sàn CK, Mùa Giải, Vòng Quay)
+    set {_day} to floor(max(0, {em::day} ? 0))
+    set {four::ns-id} to mod(floor({_day} / 8), 4)
+    set {four::ns-day} to mod({_day}, 8) + 1
+
+function fourSeasonId() :: number:
+    if {four::override} is set:
+        set {_ov} to floor({four::override})
+        if {_ov} >= 0:
+            if {_ov} <= 3:
+                return {_ov}
+    set {_day} to floor(max(0, {em::day} ? 0))
+    return mod(floor({_day} / 8), 4)
+
+function fourSeasonIsManual() :: boolean:
+    if {four::override} is set:
+        return true
+    return false
+
+function fourSeasonKey(id: number) :: text:
+    if {_id} is 0:
+        return "xuan"
+    if {_id} is 1:
+        return "ha"
+    if {_id} is 2:
+        return "thu"
+    return "dong"
+
+function fourSeasonNameById(id: number) :: text:
+    if {_id} is 0:
+        return "Xuân"
+    if {_id} is 1:
+        return "Hạ"
+    if {_id} is 2:
+        return "Thu"
+    return "Đông"
+
+function fourSeasonName() :: text:
+    return fourSeasonNameById(fourSeasonId())
+
+function fourSeasonColorById(id: number) :: text:
+    if {_id} is 0:
+        return "&d"
+    if {_id} is 1:
+        return "&e"
+    if {_id} is 2:
+        return "&6"
+    return "&b"
+
+function fourSeasonColor() :: text:
+    return fourSeasonColorById(fourSeasonId())
+
+function fourSeasonJsonColor() :: text:
+    set {_id} to fourSeasonId()
+    if {_id} is 0:
+        return "light_purple"
+    if {_id} is 1:
+        return "yellow"
+    if {_id} is 2:
+        return "gold"
+    return "aqua"
+
+function fourSeasonSubtitle(id: number) :: text:
+    if {_id} is 0:
+        return "Sinh trưởng"
+    if {_id} is 1:
+        return "Nắng nóng"
+    if {_id} is 2:
+        return "Thu hoạch & Khai khoáng"
+    return "Giá rét"
+
+function fourSeasonBuffSummary(id: number) :: text:
+    if {_id} is 0:
+        return "Cây lớn nhanh, nhân giống +XP, Hồi Phục I ban ngày"
+    if {_id} is 1:
+        return "+12%% cá quý, nắng nóng tụt đói & giáp nặng mệt"
+    if {_id} is 2:
+        return "+25%% rơi quặng, 18%% quà nông/gỗ, -20%% dmg rơi"
+    return "Giá lạnh (không đóng băng nước), quái đêm +tiền/+XP"
+
+function fourSeasonDaysLeft() :: number:
+    set {_day} to floor(max(0, {em::day} ? 0))
+    return 8 - mod({_day}, 8)
+
+function fourSeasonOreBonusChance() :: number:
+    if fourSeasonId() is 2:
+        return {@autumn-ore-bonus-chance}
+    return 0
+
+function fourSeasonRareMultiplier() :: number:
+    set {_id} to fourSeasonId()
+    if {_id} is 1:
+        return {@summer-rare-mult}
+    if {_id} is 2:
+        return {@autumn-rare-mult}
+    return 1.0
+
+function fourSeasonCycleKey() :: text:
+    set {_day} to floor(max(0, {em::day} ? 0))
+    set {_seasonCycle} to floor({_day} / 8)
+    return "%{_seasonCycle}%_%fourSeasonId()%"
+
+function fourSeasonClimateAtLoc(loc: location) :: text:
+    set {_b} to "%biome at {_loc}%" in lower case
+    replace all "minecraft:" with "" in {_b}
+    replace all " " with "_" in {_b}
+    if {_b} contains "desert" or "badlands" or "savanna" or "mesa":
+        return "arid"
+    if {_b} contains "jungle" or "swamp" or "warm_ocean" or "lukewarm_ocean":
+        return "hot"
+    if {_b} contains "snowy" or "frozen" or "ice_spikes" or "taiga" or "peaks" or "grove" or "ice":
+        return "cold"
+    return "temperate"
+
+function fourSeasonClimate(p: player) :: text:
+    return fourSeasonClimateAtLoc(location of {_p})
+
+function fourSeasonIsAridHot(p: player) :: boolean:
+    set {_c} to fourSeasonClimate({_p})
+    if {_c} is "arid" or "hot":
+        return true
+    return false
+
+function fourSeasonClimateLabel(c: text) :: text:
+    if {_c} is "arid":
+        return "&6Sa mạc / Khô hạn (luôn dễ đói, miễn lạnh Đông)"
+    if {_c} is "hot":
+        return "&eVùng nóng (không bị lạnh)"
+    if {_c} is "cold":
+        return "&bĐảo băng / Vùng lạnh (luôn bị lạnh)"
+    return "&aÔn đới (đủ 4 mùa)"
+
+function fourSeasonIsOutdoors(p: player) :: boolean:
+    set {_loc} to location of {_p}
+    set {_top} to highest solid block at {_loc}
+    if {_top} is not set:
+        return true
+    if y-coordinate of {_loc} >= y-coordinate of {_top}:
+        return true
+    return false
+
+function fourSeasonInWater(p: player) :: boolean:
+    if block at location of {_p} is water:
+        return true
+    if block below {_p} is water:
+        return true
+    return false
+
+function fourSeasonIsHeavyArmorPiece(it: item) :: boolean:
+    if {_it} is not set:
+        return false
+    if {_it} is air:
+        return false
+    set {_t} to "%type of {_it}%" in lower case
+    if {_t} contains "iron " or "gold " or "golden " or "diamond " or "netherite ":
+        if {_t} contains "helmet" or "chestplate" or "leggings" or "boots":
+            return true
+    return false
+
+function fourSeasonHasHeavyArmor(p: player) :: boolean:
+    if fourSeasonIsHeavyArmorPiece(helmet of {_p}) is false:
+        return false
+    if fourSeasonIsHeavyArmorPiece(chestplate of {_p}) is false:
+        return false
+    if fourSeasonIsHeavyArmorPiece(leggings of {_p}) is false:
+        return false
+    if fourSeasonIsHeavyArmorPiece(boots of {_p}) is false:
+        return false
+    return true
+
+function fourSeasonHasLeatherArmor(p: player) :: boolean:
+    if type of helmet of {_p} is leather helmet:
+        return true
+    if type of chestplate of {_p} is leather chestplate:
+        return true
+    if type of leggings of {_p} is leather leggings:
+        return true
+    if type of boots of {_p} is leather boots:
+        return true
+    return false
+
+function fourSeasonIsWarmItem(it: item) :: boolean:
+    if {_it} is not set:
+        return false
+    if {_it} is air:
+        return false
+    set {_t} to type of {_it}
+    if {_t} is torch or soul torch or lantern or soul lantern or campfire or soul campfire or lava bucket:
+        return true
+    return false
+
+function fourSeasonHasHeatSource(p: player) :: boolean:
+    if text data tag "survival_events:vip_item" of chestplate of {_p} is "winter_elytra":
+        return true
+    if fourSeasonHasLeatherArmor({_p}) is true:
+        return true
+    if fourSeasonIsWarmItem({_p}'s tool) is true:
+        return true
+    if fourSeasonIsWarmItem({_p}'s off hand tool) is true:
+        return true
+    loop all blocks in radius {@warm-radius} around location of {_p}:
+        set {_bt} to type of loop-block
+        if {_bt} is campfire or soul campfire or torch or wall torch or soul torch or soul wall torch or lantern or soul lantern or fire or soul fire or lava or magma block or furnace or blast furnace or smoker:
+            return true
+    return false
+
+function fourSeasonIsPrecipitating(w: world) :: boolean:
+    if {_w} is not set:
+        return false
+    set {_we} to "%weather in {_w}%" in lower case
+    if {_we} contains "rain" or "thunder" or "storm":
+        return true
+    return false
+
+function fourSeasonIsThundering(w: world) :: boolean:
+    if {_w} is not set:
+        return false
+    set {_we} to "%weather in {_w}%" in lower case
+    if {_we} contains "thunder" or "storm":
+        return true
+    return false
+
+function fourSeasonIsClear(w: world) :: boolean:
+    if fourSeasonIsPrecipitating({_w}) is true:
+        return false
+    return true
+
+function fourSeasonPlayerStatus(p: player) :: text:
+    set {_id} to fourSeasonId()
+    set {_cl} to fourSeasonClimate({_p})
+    set {_out} to fourSeasonIsOutdoors({_p})
+    if {_id} is 0:
+        if {_cl} is "cold":
+            return "&bVùng lạnh (không nhận Hồi Phục I)"
+        if {_out} is true:
+            if {em::phase} is "DAY":
+                return "&aĐang đón nắng Xuân (Hồi Phục I)"
+        return "&dDịu mát (Mùa Xuân)"
+    if {_id} is 1:
+        if {_cl} is "cold":
+            return "&bMát mẻ (vùng lạnh)"
+        if {_out} is true:
+            if {em::phase} is "DAY":
+                if fourSeasonHasHeavyArmor({_p}) is true:
+                    return "&cNắng nóng + Giáp nặng (dễ đói, Mệt Mỏi I)"
+                return "&eĐang phơi nắng (dễ đói)"
+        return "&aTrong mát / ban đêm"
+    if {_id} is 2:
+        if {_out} is true:
+            if y-coordinate of {_p} >= 90:
+                return "&6Đón gió mùa Thu trên cao"
+            return "&6Dịu mát (Mùa Thu)"
+        return "&aTrong nhà / dưới mái"
+    # Mùa Đông
+    if {_cl} is "hot" or "arid":
+        return "&eVùng nóng (miễn lạnh)"
+    if text data tag "survival_events:vip_item" of chestplate of {_p} is "winter_elytra":
+        return "&bẤm áp (Cánh Cứng Bắc Cực • Kháng Cự I)"
+    if fourSeasonHasHeatSource({_p}) is true:
+        return "&aĐang sưởi ấm (miễn lạnh • Kháng Cự I)"
+    if {_out} is true:
+        return "&b&lĐang lạnh ngoài trời!"
+    if fourSeasonInWater({_p}) is true:
+        return "&b&lĐang lạnh dưới nước!"
+    return "&aTrong nhà ấm áp"
+
+function fourSeasonSpawnParticle(p: player, particleId: text, dy: number, dx: number, dz: number, speed: number, count: number):
+    set {_loc} to location {_dy} above location of {_p}
+    replace all "minecraft:" with "" in {_particleId}
+    if {_particleId} is "snowflake":
+        draw {_count} of snowflake at {_loc} with offset vector({_dx}, 1.5, {_dz}) with extra {_speed} for {_p}
+    else if {_particleId} is "cherry_leaves":
+        draw {_count} of cherry_leaves at {_loc} with offset vector({_dx}, 1.2, {_dz}) with extra {_speed} for {_p}
+    else if {_particleId} is "white_ash":
+        draw {_count} of white_ash at {_loc} with offset vector({_dx}, 1.2, {_dz}) with extra {_speed} for {_p}
+    else if {_particleId} is "cloud":
+        draw {_count} of cloud at {_loc} with offset vector({_dx}, 0.5, {_dz}) with extra {_speed} for {_p}
+    else if {_particleId} is "smoke":
+        draw {_count} of smoke at {_loc} with offset vector({_dx}, 0.4, {_dz}) with extra {_speed} for {_p}
+    else if {_particleId} is "spore_blossom_air":
+        draw {_count} of spore_blossom_air at {_loc} with offset vector({_dx}, 1.2, {_dz}) with extra {_speed} for {_p}
+
+function fourSeasonAnnounceChange(id: number, isManual: boolean):
+    set {_name} to fourSeasonNameById({_id})
+    set {_col} to fourSeasonColorById({_id})
+    set {_buff} to fourSeasonBuffSummary({_id})
+    set {_tag} to ""
+    if {_isManual} is true:
+        set {_tag} to " &8[Admin]"
+    broadcast "&8══════════════════════════════════════════════════"
+    broadcast "{@prefix} &fĐã bước sang %{_col}%&lMÙA %{_name}%%{_tag}% &7(%{_buff}%)&f! Xem chi tiết tại &a/4mua&f."
+    broadcast "&8══════════════════════════════════════════════════"
+    send title "%{_col}%&lMÙA %{_name}%" with subtitle "&f%{_buff}%" to all players for 4 seconds
+    play sound "block.note_block.chime" with volume 0.85 and pitch 1.15 to all players
+
+function fourSeasonCheckSeasonBroadcast():
+    set {_id} to fourSeasonId()
+    set {_ckey} to fourSeasonCycleKey()
+    set {_lastKey} to {four::announced-key} ? dbGet("four", "announced_key", "")
+    if {_lastKey} is {_ckey}:
+        stop
+    set {four::announced-key} to {_ckey}
+    dbSet("four", "announced_key", {_ckey})
+    fourSeasonAnnounceChange({_id}, fourSeasonIsManual())
+
+# Trọng số chọn sự kiện chính theo mùa (dùng trong event_scheduler.sk)
+function fourSeasonPickMainEvent(exclude: text) :: text:
+    set {_id} to fourSeasonId()
+    set {_events::*} to "HARVEST", "MINING", "FISHING", "COMBAT", "TRADING" and "ALCHEMY"
+    delete {_pool::*}
+    loop {_events::*}:
+        set {_ev} to loop-value
+        if {_ev} is {_exclude}:
+            continue
+        set {_w} to 10
+        if {_id} is 0:
+            if {_ev} is "HARVEST":
+                set {_w} to 45
+            else if {_ev} is "MINING":
+                set {_w} to 15
+            else if {_ev} is "FISHING":
+                set {_w} to 15
+            else if {_ev} is "TRADING":
+                set {_w} to 12
+            else if {_ev} is "ALCHEMY":
+                set {_w} to 8
+            else:
+                set {_w} to 5
+        else if {_id} is 1:
+            if {_ev} is "FISHING":
+                set {_w} to 45
+            else if {_ev} is "HARVEST":
+                set {_w} to 15
+            else if {_ev} is "MINING":
+                set {_w} to 15
+            else if {_ev} is "TRADING":
+                set {_w} to 12
+            else if {_ev} is "ALCHEMY":
+                set {_w} to 8
+            else:
+                set {_w} to 5
+        else if {_id} is 2:
+            if {_ev} is "MINING":
+                set {_w} to 45
+            else if {_ev} is "HARVEST":
+                set {_w} to 15
+            else if {_ev} is "FISHING":
+                set {_w} to 10
+            else if {_ev} is "ALCHEMY":
+                set {_w} to 12
+            else if {_ev} is "TRADING":
+                set {_w} to 10
+            else:
+                set {_w} to 8
+        else:
+            if {_ev} is "COMBAT":
+                set {_w} to 45
+            else if {_ev} is "MINING":
+                set {_w} to 18
+            else if {_ev} is "ALCHEMY":
+                set {_w} to 14
+            else if {_ev} is "FISHING":
+                set {_w} to 8
+            else if {_ev} is "TRADING":
+                set {_w} to 10
+            else:
+                set {_w} to 5
+        loop {_w} times:
+            add {_ev} to {_pool::*}
+    if size of {_pool::*} <= 0:
+        return "HARVEST"
+    return a random element out of {_pool::*}
+
+on load:
+    set {_ovRaw} to dbGet("four", "override", "")
+    if {_ovRaw} is not "":
+        set {four::override} to {_ovRaw} parsed as number
+    set {four::announced-key} to dbGet("four", "announced_key", "")
+    fourSeasonSyncFromNewSeasons()

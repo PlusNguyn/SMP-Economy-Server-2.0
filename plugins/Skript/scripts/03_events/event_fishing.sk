@@ -1,0 +1,973 @@
+# ============================================================
+# HỆ THỐNG CÂU CÁ ẢO — SQLITE (03_events/event_fishing.sk)
+# - Giữ nguyên công thức gốc cauca.sk: chống AFK/macro, Cần Câu Hải Vương [VIP]
+#   (tự kéo, +20% kg, +300$/cá), Mồi Câu x2, 4 phẩm chất, Cá Vàng Thử Thách (tối đa 4 lần)
+# - KHÔNG tạo item cá quý gắn NBT trong túi đồ: xóa entity rơi ra và lưu thẳng vào
+#   3 bảng SQLite trong smp_data.db (cauca_bag, cauca_dex, cauca_stats)
+# - Gom tất cả vào 1 lệnh DUY NHẤT: /cauca (4 hàng - 36 slot)
+#   (Đã bỏ /banca, /kylucca, /cathuthach riêng lẻ)
+# ============================================================
+
+options:
+    gui-title: &b&l✦ HỘI CÂU CÁ & GIỎ CÁ ẢO ✦
+    dex-gui-title: &3&l✦ BỘ SƯU TẬP CÁ QUÝ (16 Ô) ✦
+    challenge-gui-title: &6&l✦ CÁ THỬ THÁCH ✦
+    price-thuythan-per-kg: 1000
+    max-fish-price: 1000000
+    challenge-max-price: 250000
+    challenge-base-min: 5000
+    challenge-base-max: 40000
+    challenge-base-chance: 1
+    challenge-max-chance: 5
+    challenge-retry-delay-seconds: 3
+    afk-timeout-seconds: 180
+    same-spot-afk-limit: 10
+
+# ============================================================
+# 1. NẠP / DỌN TRẠNG THÁI & TÊN LOÀI / PHẨM CHẤT
+# ============================================================
+function fishRecordLoad():
+    set {cauca::record-kg} to dbGetNum("cauca", "record_kg", 0)
+    set {cauca::record-player} to dbGet("cauca", "record_player", "Chưa có")
+    set {cauca::record-name} to dbGet("cauca", "record_name", "-")
+
+function fishSpeciesName(sp: text) :: text:
+    if {_sp} is "catuyet":
+        return "Cá Tuyết"
+    if {_sp} is "cahoi":
+        return "Cá Hồi"
+    if {_sp} is "canhietdoi":
+        return "Cá Nhiệt Đới"
+    if {_sp} is "canoc":
+        return "Cá Nóc"
+    return "-"
+
+function fishSpeciesIcon(sp: text) :: item:
+    if {_sp} is "catuyet":
+        return 1 of cod
+    if {_sp} is "cahoi":
+        return 1 of salmon
+    if {_sp} is "canhietdoi":
+        return 1 of tropical fish
+    return 1 of pufferfish
+
+function fishTierName(tier: text) :: text:
+    if {_tier} is "thuythan":
+        return "&6&l★ Thủy Thần ★"
+    if {_tier} is "thuyquai":
+        return "&d&l☠ Thủy Quái"
+    if {_tier} is "khonglo":
+        return "&a&lKhổng Lồ"
+    if {_tier} is "dotbien":
+        return "&b&lĐột Biến"
+    return "&7Cá Thường"
+
+function fishTierIcon(tier: text) :: item:
+    if {_tier} is "thuythan":
+        return 1 of tropical fish
+    if {_tier} is "thuyquai":
+        return 1 of pufferfish
+    if {_tier} is "khonglo":
+        return 1 of salmon
+    return 1 of cod
+
+function fishTierRateLore(tier: text) :: text:
+    if {_tier} is "thuythan":
+        set {_r} to emFormatMoney({@price-thuythan-per-kg})
+        set {_mn} to emFormatMoney(150 * {@price-thuythan-per-kg})
+        set {_mx} to emFormatMoney({@max-fish-price})
+        return "&7Gốc: 150–1.000 kg &8| &a%{_r}%$/kg (%{_mn}%–%{_mx}%$)"
+    if {_tier} is "thuyquai":
+        return "&7Gốc: 30–100 kg &8| &a120$/kg (3.600–12.000$)"
+    if {_tier} is "khonglo":
+        return "&7Gốc: 8–25 kg &8| &a40$/kg (320–1.000$)"
+    return "&7Gốc: 2–6 kg &8| &a30$/kg (60–180$)"
+
+on load:
+    fishRecordLoad()
+    delete {cauca::auto-cd::*}
+    delete {cauca::afk-streak::*}
+    delete {cauca::last-loc::*}
+    delete {cauca::last-yaw::*}
+    delete {cauca::last-pitch::*}
+    loop all players:
+        delete {cauca::challenge::%uuid of loop-player%::handling}
+        set {_invName} to name of loop-player's current inventory
+        if {_invName} is "{@gui-title}" or "{@dex-gui-title}" or "{@challenge-gui-title}":
+            close inventory of loop-player
+
+on unload:
+    delete {cauca::auto-cd::*}
+    delete {cauca::afk-streak::*}
+    delete {cauca::last-loc::*}
+    delete {cauca::last-yaw::*}
+    delete {cauca::last-pitch::*}
+    loop all players:
+        delete {cauca::challenge::%uuid of loop-player%::handling}
+        set {_invName} to name of loop-player's current inventory
+        if {_invName} is "{@gui-title}" or "{@dex-gui-title}" or "{@challenge-gui-title}":
+            close inventory of loop-player
+
+on quit:
+    set {_uuid} to uuid of player
+    delete {cauca::challenge::%{_uuid}%::handling}
+    delete {cauca::auto-cd::%{_uuid}%}
+    delete {cauca::afk-streak::%{_uuid}%}
+    delete {cauca::last-loc::%{_uuid}%}
+    delete {cauca::last-yaw::%{_uuid}%}
+    delete {cauca::last-pitch::%{_uuid}%}
+
+on join:
+    set {_uuid} to uuid of player
+    if {cauca::challenge::%{_uuid}%::active} is true:
+        wait 2 seconds
+        if player is online:
+            if {cauca::challenge::%{_uuid}%::active} is true:
+                set {_step} to {cauca::challenge::%{_uuid}%::step} ? 0
+                set {_cur} to {cauca::challenge::%{_uuid}%::current} ? 0
+                send "&6&l[Cá Thử Thách] &eBạn còn 1 &6Cá Vàng Thử Thách &eđang giữ (&a%emFormatMoney({_cur})%$&e, lần %{_step}%/4)! Mở &f/cauca &eđể nhận hoặc thả câu lại." to player
+
+# ============================================================
+# 2. CHỐNG AFK/MACRO, BUFF & CÔNG THỨC TỈ LỆ GỐC
+# ============================================================
+function fishIsAfkMacro(p: player) :: boolean:
+    set {_uuid} to uuid of {_p}
+    set {_curLoc} to location of {_p}
+    set {_curYaw} to yaw of {_p}
+    set {_curPitch} to pitch of {_p}
+    set {_same} to false
+    if {cauca::last-loc::%{_uuid}%} is set:
+        if world of {cauca::last-loc::%{_uuid}%} is world of {_curLoc}:
+            if distance between {cauca::last-loc::%{_uuid}%} and {_curLoc} < 1:
+                if abs({_curYaw} - ({cauca::last-yaw::%{_uuid}%} ? 0)) < 2:
+                    if abs({_curPitch} - ({cauca::last-pitch::%{_uuid}%} ? 0)) < 2:
+                        set {_same} to true
+    set {cauca::last-loc::%{_uuid}%} to {_curLoc}
+    set {cauca::last-yaw::%{_uuid}%} to {_curYaw}
+    set {cauca::last-pitch::%{_uuid}%} to {_curPitch}
+    if {_same} is true:
+        add 1 to {cauca::afk-streak::%{_uuid}%}
+    else:
+        set {cauca::afk-streak::%{_uuid}%} to 0
+    if ({cauca::afk-streak::%{_uuid}%} ? 0) >= {@same-spot-afk-limit}:
+        return true
+    return false
+
+function fishHasVipRod(p: player) :: boolean:
+    if text data tag "survival_events:vip_item" of {_p}'s tool is "fish_rod":
+        return true
+    if text data tag "survival_events:vip_item" of {_p}'s off hand tool is "fish_rod":
+        return true
+    return false
+
+function fishHasMerchantCrown(p: player) :: boolean:
+    if text data tag "survival_events:vip_item" of helmet of {_p} is "merchant_crown":
+        return true
+    return false
+
+function fishEventHeso() :: number:
+    if {cauca::heso} is set:
+        if {cauca::heso} > 0:
+            return {cauca::heso}
+    if {em::active} is "FISHING":
+        return 2.0
+    return 1.0
+
+function fishRateMultiplier(p: player) :: number:
+    set {_mult} to fishEventHeso() * lvGetLuckBonus({_p}) * charmGetLuckMultiplier({_p}) * fourSeasonRareMultiplier()
+    if fishHasVipRod({_p}) is true:
+        set {_mult} to {_mult} * 1.25
+    if {vq::bait-sec::%uuid of {_p}%} is set:
+        set {_mult} to {_mult} * 2
+    return min(99.8 / 14.5, {_mult})
+
+# Cơ chế ẩn: trời mưa & ngoài biển tăng tỉ lệ cá quý (không hiển thị trên GUI)
+function fishHiddenBonus(p: player) :: number:
+    set {_b} to 1.0
+    set {_w} to world of {_p}
+    if {_w} is set:
+        if fourSeasonIsPrecipitating({_w}) is true:
+            set {_b} to {_b} * 1.18
+    set {_biome} to "%biome at location of {_p}%" in lower case
+    if {_biome} contains "ocean":
+        set {_b} to {_b} * 1.15
+    return {_b}
+
+# Chỉ nhân 3 phẩm dưới Thủy Thần (Thủy Thần giữ nguyên 0.2% cố định)
+function fishTierForRoll(roll: number, mult: number) :: text:
+    if {_roll} <= 2000:
+        return "thuythan"
+    if {_roll} <= 2000 + round(20000 * {_mult}):
+        return "thuyquai"
+    if {_roll} <= 2000 + round(60000 * {_mult}):
+        return "khonglo"
+    if {_roll} <= 2000 + round(145000 * {_mult}):
+        return "dotbien"
+    return "normal"
+
+function fishCalcPrice(tier: text, kg: number) :: number:
+    if {_tier} is "thuythan":
+        return min({@max-fish-price}, round({_kg} * {@price-thuythan-per-kg}))
+    if {_tier} is "thuyquai":
+        return round({_kg} * 120)
+    if {_tier} is "khonglo":
+        return round({_kg} * 40)
+    if {_tier} is "dotbien":
+        return round({_kg} * 30)
+    return 0
+
+function fishCalcSellValue(p: player, qty: number, baseTotal: number) :: number:
+    if {_qty} <= 0:
+        return 0
+    if {_baseTotal} <= 0:
+        return 0
+    set {_final} to {_baseTotal}
+    if fishHasMerchantCrown({_p}) is true:
+        set {_final} to min({_qty} * {@max-fish-price}, {_baseTotal} + round({_baseTotal} * 0.15))
+    return {_final}
+
+function fishRollBaseFish() :: item:
+    set {_r} to random integer between 1 and 100
+    if {_r} <= 60:
+        return 1 of cod
+    if {_r} <= 85:
+        return 1 of salmon
+    if {_r} <= 98:
+        return 1 of pufferfish
+    return 1 of tropical fish
+
+# ============================================================
+# 3. CÁ VÀNG THỬ THÁCH (THẢ CÂU LẠI TỐI ĐA 4 LẦN)
+# ============================================================
+function fishChallengeMultiplier(step: number) :: number:
+    if {_step} <= 0:
+        return 1
+    if {_step} is 1:
+        return 2
+    if {_step} is 2:
+        return 4
+    if {_step} is 3:
+        return 6
+    return 10
+
+function fishChallengeSuccessRate(nextStep: number) :: number:
+    if {_nextStep} is 1:
+        return 90
+    if {_nextStep} is 2:
+        return 85
+    if {_nextStep} is 3:
+        return 80
+    if {_nextStep} is 4:
+        return 75
+    return 0
+
+function fishChallengeReward(base: number, step: number) :: number:
+    return min({@challenge-max-price}, round({_base} * fishChallengeMultiplier({_step})))
+
+function fishChallengeStart(p: player):
+    set {_uuid} to uuid of {_p}
+    if {cauca::challenge::%{_uuid}%::active} is true:
+        stop
+    set {_base} to random integer between {@challenge-base-min} and {@challenge-base-max}
+    set {_base} to round({_base} / 100) * 100
+    set {cauca::challenge::%{_uuid}%::active} to true
+    set {cauca::challenge::%{_uuid}%::base} to {_base}
+    set {cauca::challenge::%{_uuid}%::step} to 0
+    set {cauca::challenge::%{_uuid}%::current} to fishChallengeReward({_base}, 0)
+    play sound "entity.player.levelup" with volume 0.9 and pitch 1.3 to {_p}
+    send "&6&l[Cá Thử Thách] &eBạn vừa câu trúng &6Cá Vàng Thử Thách &7(giá gốc &a%emFormatMoney({_base})%$&7)! Chọn &aNhận Tiền &7hoặc &eThả Câu Lại &7trong giao diện." to {_p}
+    wait 1 tick
+    if {_p} is online:
+        openChallengeFishGUI({_p})
+
+function fishChallengeCashOut(p: player, isAutoClose: boolean):
+    set {_uuid} to uuid of {_p}
+    if {cauca::challenge::%{_uuid}%::active} is not true:
+        stop
+    set {_step} to {cauca::challenge::%{_uuid}%::step} ? 0
+    set {_reward} to {cauca::challenge::%{_uuid}%::current} ? 0
+    set {_mult} to fishChallengeMultiplier({_step})
+    delete {cauca::challenge::%{_uuid}%::*}
+    delete {cauca::challenge::%{_uuid}%}
+    if {_reward} > 0:
+        emGiveMoney({_p}, {_reward}, "cauca_challenge_win")
+        add cauca challenge win for {_p} earned {_reward}
+    if {_isAutoClose} is true:
+        send "&6&l[Cá Thử Thách] &eBạn đã đóng giao diện — tự động nhận &a%emFormatMoney({_reward})%$ &7(x%{_mult}%, lần %{_step}%/4)." to {_p}
+    else:
+        send "&6&l[Cá Thử Thách] &aBạn đã chốt thưởng và nhận &a&l%emFormatMoney({_reward})%$ &7(x%{_mult}%, lần %{_step}%/4)!" to {_p}
+        play sound "entity.experience_orb.pickup" with volume 1 and pitch 1.2 to {_p}
+    if {_reward} >= 50000:
+        emRawBroadcast("&6&l[Cá Thử Thách] &e%{_p}% &fđã chốt &6Cá Vàng Thử Thách &7(lần %{_step}%/4, x%{_mult}%) &fnhận &a&l%emFormatMoney({_reward})%$&f!")
+
+function fishChallengeCelebrate4(p: player, reward: number):
+    set {_pName} to name of {_p}
+    set {_rewardTxt} to emFormatMoney({_reward})
+    emRawBroadcast("&6══════════════════════════════════════════════════")
+    emRawBroadcast("&6&l★ KỲ TÍCH CÁ THỬ THÁCH! &e%{_pName}% &fvượt qua cả &c4/4 lần &f(&bx10&f) — thưởng &a&l%{_rewardTxt}%$&f!")
+    emRawBroadcast("&6══════════════════════════════════════════════════")
+    send title "&6&l★ CÁ THỬ THÁCH 4/4 ★" with subtitle "&e%{_pName}% &fđạt &bx10 &f— &a&l%{_rewardTxt}%$" to all players for 4 seconds
+    play sound "ui.toast.challenge_complete" with volume 1 and pitch 1.0 to all players
+    play sound "entity.firework_rocket.large_blast" with volume 1 and pitch 1.1 to all players
+    play sound "entity.firework_rocket.twinkle" with volume 1 and pitch 1.1 to all players
+    if {_p} is online:
+        launch ball large colored yellow, orange and red fading to white at location of {_p} with duration 0
+        execute console command "minecraft:execute at %{_pName}% run particle minecraft:totem_of_undying ~ ~1.2 ~ 0.8 1.0 0.8 0.35 80 force"
+        execute console command "minecraft:execute at %{_pName}% run particle minecraft:end_rod ~ ~1.2 ~ 0.9 1.0 0.9 0.08 40 force"
+        execute console command "minecraft:execute at %{_pName}% run particle minecraft:flame ~ ~1.0 ~ 0.7 0.8 0.7 0.05 35 force"
+        execute console command "minecraft:execute at %{_pName}% run particle minecraft:firework ~ ~1.5 ~ 1.0 1.0 1.0 0.15 45 force"
+        wait 8 ticks
+        if {_p} is online:
+            launch ball large colored aqua, purple and white fading to yellow at location of {_p} with duration 0
+            execute console command "minecraft:execute at %{_pName}% run particle minecraft:totem_of_undying ~ ~1.4 ~ 1.0 1.0 1.0 0.4 60 force"
+            wait 8 ticks
+            if {_p} is online:
+                launch ball large colored lime, yellow and white fading to orange at location of {_p} with duration 0
+                execute console command "minecraft:execute at %{_pName}% run particle minecraft:firework ~ ~1.6 ~ 1.1 1.1 1.1 0.18 50 force"
+
+function openChallengeFishGUI(p: player):
+    set {_uuid} to uuid of {_p}
+    if {cauca::challenge::%{_uuid}%::active} is not true:
+        stop
+    set {_base} to {cauca::challenge::%{_uuid}%::base} ? {@challenge-base-min}
+    set {_step} to {cauca::challenge::%{_uuid}%::step} ? 0
+    if {_step} >= 4:
+        set {cauca::challenge::%{_uuid}%::handling} to true
+        fishChallengeCashOut({_p}, false)
+        stop
+    set {_curMult} to fishChallengeMultiplier({_step})
+    set {_curReward} to fishChallengeReward({_base}, {_step})
+    set {cauca::challenge::%{_uuid}%::current} to {_curReward}
+    set {cauca::challenge::%{_uuid}%::handling} to true
+
+    set {_gui} to chest inventory with 3 rows named "{@challenge-gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to {_pane}
+
+    set slot 4 of {_gui} to 1 of tropical fish named "&6&l★ CÁ VÀNG THỬ THÁCH ★" with lore "&7Giá gốc ban đầu: &f%emFormatMoney({_base})%$", "&7Số lần đã thả lại: &e%{_step}%/4", "&7Hệ số hiện tại: &bx%{_curMult}%", "&7Tiền nhận hiện tại: &a&l%emFormatMoney({_curReward})%$", "" and "&8Tiền thưởng tối đa: %emFormatMoney({@challenge-max-price})%$"
+    set slot 11 of {_gui} to 1 of emerald block named "&a&l✔ NHẬN TIỀN NGAY" with lore "&7Chốt an toàn và nhận:", "&a&l+%emFormatMoney({_curReward})%$", "" and "&a▶ Click để nhận tiền!"
+
+    set {_r1} to emFormatMoney(fishChallengeReward({_base}, 1))
+    set {_r2} to emFormatMoney(fishChallengeReward({_base}, 2))
+    set {_r3} to emFormatMoney(fishChallengeReward({_base}, 3))
+    set {_r4} to emFormatMoney(fishChallengeReward({_base}, 4))
+    set slot 13 of {_gui} to 1 of book named "&e&l✦ BẢNG MỨC NHÂN THƯỞNG ✦" with lore "&7Lần 1: &bx2 &8| &a90%% thành công &8→ &f%{_r1}%$", "&7Lần 2: &bx4 &8| &e85%% thành công &8→ &f%{_r2}%$", "&7Lần 3: &bx6 &8| &680%% thành công &8→ &f%{_r3}%$", "&7Lần 4: &bx10 &8| &c75%% thành công &8→ &f%{_r4}%$", "" and "&8Trần thưởng tối đa: %emFormatMoney({@challenge-max-price})%$"
+
+    if {_step} < 4:
+        set {_nextStep} to {_step} + 1
+        set {_nextMult} to fishChallengeMultiplier({_nextStep})
+        set {_chance} to fishChallengeSuccessRate({_nextStep})
+        set {_nextReward} to fishChallengeReward({_base}, {_nextStep})
+        set slot 15 of {_gui} to 1 of fishing rod named "&e&l↺ THẢ ĐỂ CÂU LẠI (Lần %{_nextStep}%/4)" with lore "&7Tỉ lệ thành công: &a%{_chance}%%%", "&7Hệ số mới: &bx%{_nextMult}%", "&7Tiền nếu thắng: &6&l%emFormatMoney({_nextReward})%$", "&7Thời gian chờ giữa mỗi lần: &e{@challenge-retry-delay-seconds}s", "&c⚠ Thất bại sẽ mất cá & toàn bộ tiền!", "" and "&e▶ Click để thử vận may!"
+    else:
+        set slot 15 of {_gui} to 1 of barrier named "&c&lĐÃ ĐẠT TỐI ĐA (4/4)" with lore "&7Bạn đã hoàn thành cả 4 lần thử thách!" and "&aHãy bấm NHẬN TIỀN NGAY ở bên trái."
+
+    set slot 26 of {_gui} to 1 of barrier named "&c&lGiữ Cá & Đóng" with lore "&7Cá vẫn được giữ lại." and "&eMở lại trong menu &f/cauca"
+    open {_gui} to {_p}
+    delete {cauca::challenge::%{_uuid}%::handling}
+
+# ============================================================
+# 4. XỬ LÝ CÂU TRÚNG CÁ → GHI THẲNG VÀO SQLITE (KHÔNG TẠO ITEM NBT!)
+#    Trả về: "normal" | "rare" | "challenge"
+# ============================================================
+function fishProcessCatch(p: player, item: item, isAuto: boolean) :: text:
+    if {_item} is cod:
+        set {_loai} to "catuyet"
+        set {_tenHienThi} to "Cá Tuyết"
+    else if {_item} is salmon:
+        set {_loai} to "cahoi"
+        set {_tenHienThi} to "Cá Hồi"
+    else if {_item} is tropical fish:
+        set {_loai} to "canhietdoi"
+        set {_tenHienThi} to "Cá Nhiệt Đới"
+    else if {_item} is pufferfish:
+        set {_loai} to "canoc"
+        set {_tenHienThi} to "Cá Nóc"
+    else:
+        return "normal"
+
+    set {_hasVipRod} to fishHasVipRod({_p})
+    if {_hasVipRod} is true:
+        emGiveMoney({_p}, 300, "cauca_vip_rod")
+        if {_isAuto} is true:
+            send action bar "&3&l🎣 Cần Câu Hải Vương (Tự kéo): &a+300$" to {_p}
+        else:
+            send action bar "&3&l🎣 Cần Câu Hải Vương: &a+300$" to {_p}
+
+    if {vq::bait-sec::%uuid of {_p}%} is set:
+        set {_extra} to random integer between 1 and 100
+        if {_extra} <= 5:
+            set {_bonus} to 1 of enchanted book
+            set {_books::*} to mending 1, fortune 3, unbreaking 3 and protection 4
+            set {_enchant} to a random element out of {_books::*}
+            add {_enchant} to stored enchantments of {_bonus}
+        else if {_extra} <= 10:
+            set {_treasure::*} to 1 of nautilus shell, 1 of diamond and 1 of golden apple
+            set {_bonus} to a random element out of {_treasure::*}
+        if {_bonus} is set:
+            vqGiveItemSafe({_p}, {_bonus}, "Kho báu câu cá")
+            send "&b[Mồi Câu] &aBạn câu thêm được %{_bonus}%!" to {_p}
+
+    set {_mult} to fishRateMultiplier({_p})
+    set {_rollMult} to min(99.8 / 14.5, {_mult} * fishHiddenBonus({_p}))
+    if {cauca::challenge::%uuid of {_p}%::active} is not true:
+        set {_chalChance} to min({@challenge-max-chance}, {@challenge-base-chance} * {_rollMult})
+        set {_chalRoll} to random number between 0 and 100
+        if {_chalRoll} <= {_chalChance}:
+            fishChallengeStart({_p})
+            return "challenge"
+
+    set {_roll} to random integer between 1 and 1000000
+    set {_pham} to fishTierForRoll({_roll}, {_rollMult})
+    if {_pham} is "thuythan":
+        # Nửa phân phối chuẩn |N(0,1)| (CLT: tổng 12 số Uniform(0,1) - 6).
+        set {_sum} to 0
+        loop 12 times:
+            add random number between 0 and 1 to {_sum}
+        set {_z} to abs({_sum} - 6)
+        set {_kg} to 150 + (850 * min(1, {_z} / 3.5))
+    else if {_pham} is "thuyquai":
+        set {_kg} to random number between 30 and 100
+    else if {_pham} is "khonglo":
+        set {_kg} to random number between 8 and 25
+    else if {_pham} is "dotbien":
+        set {_kg} to random number between 2 and 6
+    else:
+        return "normal"
+
+    if {_hasVipRod} is true:
+        set {_kg} to {_kg} * 1.2
+    set {_kg} to min(1000, round({_kg} * 10) / 10)
+    set {_gia} to fishCalcPrice({_pham}, {_kg})
+    set {_tierTag} to fishTierName({_pham})
+
+    # Lưu thẳng vào 3 bảng SQLite: cauca_bag, cauca_dex, cauca_stats (KHÔNG tạo item NBT!)
+    record cauca catch for {_p} species {_loai} tier {_pham} kg {_kg} price {_gia}
+    if {season::theme} is 4:
+        seasonAddProgress({_p}, 3, true)
+
+    if {_pham} is "thuythan" or "thuyquai":
+        emRawBroadcast("&b══════════════════════════════════════════════════")
+        emRawBroadcast("&b&l★ KỲ TÍCH NGƯ PHỦ! &e%{_p}% &fvừa kéo lên &f%{_tenHienThi}% &8[%{_tierTag}%&8] &fnặng &6%{_kg}% kg &7(Giá &a%emFormatMoney({_gia})%$&7 — đã cất Giỏ Cá Ảo)!")
+        emRawBroadcast("&b══════════════════════════════════════════════════")
+        play sound "ui.toast.challenge_complete" with volume 1 and pitch 1.1 to all players
+        play sound "entity.firework_rocket.twinkle" with volume 1 and pitch 1.1 to all players
+        play sound "entity.ender_dragon.growl" with volume 0.5 and pitch 1.3 to {_p}
+    else:
+        send action bar "&a✦ %{_tenHienThi}% &8[%{_tierTag}%&8] &e%{_kg}% kg &7• &a%emFormatMoney({_gia})%$ &8(Đã cất /cauca)" to {_p}
+        play sound "entity.player.levelup" with volume 0.8 and pitch 1.4 to {_p}
+
+    if {_kg} > ({cauca::record-kg} ? 0):
+        set {cauca::record-kg} to {_kg}
+        set {cauca::record-player} to name of {_p}
+        set {cauca::record-name} to {_tenHienThi}
+        dbSetNum("cauca", "record_kg", {_kg})
+        dbSet("cauca", "record_player", name of {_p})
+        dbSet("cauca", "record_name", {_tenHienThi})
+        emRawBroadcast("&6&l★ KỶ LỤC CÂU CÁ MỚI! &e%{_p}% &fvừa lập kỷ lục server với &b%{_tenHienThi}% &6%{_kg}% kg!")
+        play sound "entity.player.levelup" with volume 0.9 and pitch 1.3 to all players
+
+    if {_pham} is "thuythan":
+        send title "&6&l★ THỦY THẦN GIÁNG THẾ ★" with subtitle "&e%{_p}% &fđã câu được &b%{_tenHienThi}% &6%{_kg}% kg &a(%emFormatMoney({_gia})%$)" to all players for 4 seconds
+    else if {_pham} is "thuyquai":
+        send title "&b&l★ CÁ THỦY QUÁI ★" with subtitle "&e%{_p}% &fcâu được &b%{_tenHienThi}% &6%{_kg}% kg!" to all players for 4 seconds
+    return "rare"
+
+# Câu bằng tay: nếu cá quý / Cá Thử Thách → xóa entity cá rơi ra (túi đồ sạch 100%)
+on fish catch with priority highest:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_entity} to event-entity
+    set {_item} to item of {_entity}
+    if fishIsAfkMacro(player) is true:
+        send action bar "&8[Câu Cá] Bạn đứng yên & không xoay góc nhìn quá lâu — di chuyển/xoay góc để nhận cá quý!" to player
+        stop
+    set {_res} to fishProcessCatch(player, {_item}, false)
+    if {_res} is "challenge" or "rare":
+        delete {_entity}
+
+# Tự động kéo cần khi cá cắn với Cần Câu Hải Vương [VIP]
+on fish bite:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if emIsPlayerActive(player, {@afk-timeout-seconds}) is not true:
+        send action bar "&8[Câu Cá] Bạn đang treo máy — tạm dừng tự kéo Cần Câu Hải Vương!" to player
+        stop
+    set {_isMainHand} to false
+    if text data tag "survival_events:vip_item" of player's tool is "fish_rod":
+        set {_isMainHand} to true
+        set {_rod} to player's tool
+    else if text data tag "survival_events:vip_item" of player's off hand tool is "fish_rod":
+        set {_rod} to player's off hand tool
+    else:
+        stop
+    set {_maxDmg} to max durability of {_rod}
+    set {_curDmg} to damage value of {_rod}
+    if {_maxDmg} > 0:
+        if ({_maxDmg} - {_curDmg}) <= 1:
+            send action bar "&c&lCần Câu Hải Vương sắp hỏng! &7Hãy sửa cần để tiếp tục tự kéo." to player
+            stop
+    set {_hook} to fishing hook
+    if {_hook} is not set:
+        stop
+    set {_uuid} to uuid of player
+    if {cauca::auto-cd::%{_uuid}%} is set:
+        if difference between now and {cauca::auto-cd::%{_uuid}%} < 10 ticks:
+            stop
+    set {cauca::auto-cd::%{_uuid}%} to now
+    cancel event
+    delete {_hook}
+    if {_isMainHand} is true:
+        make player swing their main hand
+    else:
+        make player swing their offhand
+    play sound "entity.fishing_bobber.retrieve" with volume 1 and pitch 1 to player
+    play sound "entity.fishing_bobber.splash" with volume 0.7 and pitch 1.1 to player
+    set {_baseFish} to fishRollBaseFish()
+    if fishIsAfkMacro(player) is true:
+        set {_res} to "normal"
+        send action bar "&8[Câu Cá] Đứng yên & không xoay góc nhìn quá lâu — chỉ nhận cá thường!" to player
+    else:
+        set {_res} to fishProcessCatch(player, {_baseFish}, true)
+    # Chỉ đưa cá thường (vanilla sạch, không NBT) vào túi; cá quý đã lưu SQLite!
+    if {_res} is "normal":
+        if player's inventory can hold {_baseFish}:
+            give {_baseFish} to player
+        else:
+            drop {_baseFish} at location of player
+    set {_xpAmt} to random integer between 1 and 6
+    if {_xpAmt} is 1:
+        drop 1 xp at location of player
+    else if {_xpAmt} is 2:
+        drop 2 xp at location of player
+    else if {_xpAmt} is 3:
+        drop 3 xp at location of player
+    else if {_xpAmt} is 4:
+        drop 4 xp at location of player
+    else if {_xpAmt} is 5:
+        drop 5 xp at location of player
+    else:
+        drop 6 xp at location of player
+    if {_maxDmg} > 0:
+        set {_unb} to level of unbreaking of {_rod}
+        if {_unb} is not set:
+            set {_unb} to 0
+        if random integer between 1 and ({_unb} + 1) is 1:
+            set {_newDmg} to {_curDmg} + 1
+            if {_isMainHand} is true:
+                set damage value of player's tool to {_newDmg}
+            else:
+                set damage value of player's off hand tool to {_newDmg}
+
+# ============================================================
+# 5. BÁN CÁ TỪ GIỎ CÁ ẢO (SQLITE)
+# ============================================================
+function caucaSellTier(p: player, tier: text):
+    if cauca bag locked of {_tier} for {_p} is true:
+        send "&c[Giỏ Cá] Loại %fishTierName({_tier})% &cđang bật khóa bảo vệ! Chuột phải để mở khóa trước." to {_p}
+        play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to {_p}
+        stop
+    set {_qty} to cauca bag qty of {_tier} for {_p}
+    if {_qty} <= 0:
+        send "&7[Giỏ Cá] Bạn chưa có cá %fishTierName({_tier})% &7trong giỏ ảo." to {_p}
+        stop
+    set {_baseVal} to cauca bag value of {_tier} for {_p}
+    set {_finalVal} to fishCalcSellValue({_p}, {_qty}, {_baseVal})
+    clear cauca bag tier {_tier} for {_p}
+    emGiveMoney({_p}, {_finalVal}, "cauca_sell")
+    add cauca earned {_finalVal} for {_p}
+    set {_crownNote} to ""
+    if fishHasMerchantCrown({_p}) is true:
+        set {_crownNote} to " &6(Mũ Chiêu Tài +15%%)"
+    send "&a&l[Giỏ Cá] &fĐã bán &e%{_qty}%x &f%fishTierName({_tier})% &f→ &a&l+%emFormatMoney({_finalVal})%$&f!%{_crownNote}%" to {_p}
+    play sound "entity.experience_orb.pickup" with volume 1 and pitch 1.2 to {_p}
+
+function caucaSellAllUnlocked(p: player):
+    set {_totalQty} to 0
+    set {_totalMoney} to 0
+    set {_tiers::*} to "dotbien", "khonglo", "thuyquai" and "thuythan"
+    loop {_tiers::*}:
+        set {_tr} to loop-value
+        if cauca bag locked of {_tr} for {_p} is true:
+            continue
+        set {_q} to cauca bag qty of {_tr} for {_p}
+        if {_q} <= 0:
+            continue
+        set {_baseVal} to cauca bag value of {_tr} for {_p}
+        set {_finalVal} to fishCalcSellValue({_p}, {_q}, {_baseVal})
+        clear cauca bag tier {_tr} for {_p}
+        add {_q} to {_totalQty}
+        add {_finalVal} to {_totalMoney}
+    if {_totalQty} > 0:
+        emGiveMoney({_p}, {_totalMoney}, "cauca_sell")
+        add cauca earned {_totalMoney} for {_p}
+        set {_crownNote} to ""
+        if fishHasMerchantCrown({_p}) is true:
+            set {_crownNote} to " &6(Mũ Chiêu Tài +15%%)"
+        send "&a&l[Giỏ Cá] &fĐã bán &e%{_totalQty}% con cá chưa khóa &f→ &a&l+%emFormatMoney({_totalMoney})%$&f!%{_crownNote}%" to {_p}
+        play sound "entity.experience_orb.pickup" with volume 1 and pitch 1.2 to {_p}
+    else:
+        send "&c[Giỏ Cá] Không có cá chưa khóa nào trong giỏ ảo để bán!" to {_p}
+
+# ============================================================
+# 6. GIAO DIỆN DUY NHẤT /cauca (4 HÀNG — 36 SLOT) & BỘ SƯU TẬP 16 Ô
+# ============================================================
+function caucaSetBagSlot(gui: inventory, p: player, slot: number, tier: text):
+    set {_qty} to cauca bag qty of {_tier} for {_p}
+    set {_val} to cauca bag value of {_tier} for {_p}
+    set {_locked} to cauca bag locked of {_tier} for {_p}
+    set {_lockTxt} to "&a🔓 Đang mở (có thể bán)"
+    if {_locked} is true:
+        set {_lockTxt} to "&c🔒 ĐÃ KHÓA (bảo vệ)"
+    set {_it} to fishTierIcon({_tier})
+    set name of {_it} to "%fishTierName({_tier})% &7(x%{_qty}%)"
+    set lore of {_it} to fishTierRateLore({_tier}), "&7Trong giỏ ảo: &e%{_qty}% con", "&7Tổng giá gốc: &a%emFormatMoney({_val})%$", "&7Trạng thái: %{_lockTxt}%", "", "&a▶ Chuột trái: Bán riêng loại này" and "&e▶ Chuột phải: Bật/tắt khóa bảo vệ"
+    set slot {_slot} of {_gui} to {_it}
+
+function openCauCaGUI(p: player):
+    set {_gui} to chest inventory with 4 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+
+    # --- HÀNG 1: TỔNG QUAN & KỶ LỤC ---
+    set {_totalHeso} to fishRateMultiplier({_p})
+    set {_hesoShow} to round({_totalHeso} * 100) / 100
+    set {_info} to 1 of fishing rod
+    set name of {_info} to "&b&l✦ TỈ LỆ & BUFF CÂU CÁ ✦"
+    set lore of {_info} to "&7Hệ số hiện tại: &ax%{_hesoShow}%" and "&7Mùa: %fourSeasonColor()%%fourSeasonName()% &7(x%fourSeasonRareMultiplier()%)"
+    if {em::active} is "FISHING":
+        add "&bHội Câu Cá đang mở (x%fishEventHeso()%)" to lore of {_info}
+    if fishHasVipRod({_p}) is true:
+        add "&3Cần Hải Vương: Tự kéo, +20%% kg, +300$/cá" to lore of {_info}
+    if {vq::bait-sec::%uuid of {_p}%} is set:
+        set {_baitSec} to {vq::bait-sec::%uuid of {_p}%}
+        set {_baitMin} to floor({_baitSec} / 60)
+        set {_baitRem} to mod({_baitSec}, 60)
+        add "&bMồi Câu x2: còn %{_baitMin}%p %{_baitRem}%s" to lore of {_info}
+    if fishHasMerchantCrown({_p}) is true:
+        add "&6Mũ Chiêu Tài: +15%% giá bán cá" to lore of {_info}
+    add "&6Thủy Thần: 0,2%% cố định" to lore of {_info}
+    add "&dThủy Quái: %round(2 * {_totalHeso} * 100) / 100%%%" to lore of {_info}
+    add "&aKhổng Lồ: %round(4 * {_totalHeso} * 100) / 100%%%" to lore of {_info}
+    add "&bĐột Biến: %round(8.5 * {_totalHeso} * 100) / 100%%%" to lore of {_info}
+    add "&6Cá Thử Thách: %round(min({@challenge-max-chance}, {@challenge-base-chance} * {_totalHeso}) * 100) / 100%%%" to lore of {_info}
+    set slot 2 of {_gui} to {_info}
+
+    set {_rec} to 1 of nether star
+    set name of {_rec} to "&6&l★ KỶ LỤC CÂU CÁ SERVER ★"
+    if ({cauca::record-kg} ? 0) > 0:
+        set lore of {_rec} to "&7Người giữ: &e%{cauca::record-player}%", "&7Loài cá: &b%{cauca::record-name}%" and "&7Cân nặng: &a&l%{cauca::record-kg}% kg"
+    else:
+        set lore of {_rec} to "&7Chưa có ai lập kỷ lục câu cá."
+    set slot 4 of {_gui} to {_rec}
+
+    set {_sTotalRare} to cauca stats total rare for {_p}
+    set {_sTotalMoney} to cauca stats total money for {_p}
+    set {_sBestKg} to cauca stats best kg for {_p}
+    set {_rawBestSp} to cauca stats best species for {_p}
+    set {_sBestSp} to fishSpeciesName({_rawBestSp})
+    set {_sChalWins} to cauca stats challenge wins for {_p}
+    set slot 6 of {_gui} to 1 of book named "&e&l✦ THỐNG KÊ CÁ NHÂN ✦" with lore "&7Tổng cá quý đã câu: &e%{_sTotalRare}% con", "&7Tổng tiền đã kiếm: &a%emFormatMoney({_sTotalMoney})%$", "&7Cá nặng nhất riêng: &b%{_sBestSp}% &6%{_sBestKg}% kg", "&7Lần thắng Cá Thử Thách: &d%{_sChalWins}%" and "&8Lưu riêng trong SQLite (an toàn 100%%)"
+
+    # --- HÀNG 2: 4 PHẨM CHẤT & QUẢN LÝ GIỎ CÁ ẢO ---
+    caucaSetBagSlot({_gui}, {_p}, 10, "dotbien")
+    caucaSetBagSlot({_gui}, {_p}, 12, "khonglo")
+    caucaSetBagSlot({_gui}, {_p}, 14, "thuyquai")
+    caucaSetBagSlot({_gui}, {_p}, 16, "thuythan")
+
+    # --- HÀNG 3: BỘ SƯU TẬP & HÀNH ĐỘNG ---
+    set {_discTotal} to cauca dex discovered total for {_p}
+    set slot 20 of {_gui} to 1 of filled map named "&3&l✦ BỘ SƯU TẬP CÁ NHÂN ✦" with lore "&7Tiến độ: &e%{_discTotal}% / 16 &7ô (4 loài × 4 phẩm)", "&7Xem số lần câu & kỷ lục kg từng ô." and "&e▶ Click để mở bộ sưu tập!"
+
+    set {_sellQty} to 0
+    set {_sellTotal} to 0
+    set {_tiers::*} to "dotbien", "khonglo", "thuyquai" and "thuythan"
+    loop {_tiers::*}:
+        set {_tr} to loop-value
+        if cauca bag locked of {_tr} for {_p} is true:
+            continue
+        set {_q} to cauca bag qty of {_tr} for {_p}
+        if {_q} > 0:
+            add {_q} to {_sellQty}
+            set {_bv} to cauca bag value of {_tr} for {_p}
+            add fishCalcSellValue({_p}, {_q}, {_bv}) to {_sellTotal}
+    if {_sellQty} > 0:
+        set {_crownLine} to "&8Đội Mũ Chiêu Tài được +15%% giá bán"
+        if fishHasMerchantCrown({_p}) is true:
+            set {_crownLine} to "&6✔ Đang cộng +15%% Mũ Chiêu Tài!"
+        set slot 22 of {_gui} to 1 of emerald named "&a&l✦ BÁN TẤT CẢ CÁ CHƯA KHÓA ✦" with lore "&7Số lượng sẽ bán: &e%{_sellQty}% con", "&7Tiền nhận dự kiến: &a&l%emFormatMoney({_sellTotal})%$", {_crownLine}, "&8(Cá đang khóa sẽ được giữ lại)" and "&a▶ Click để bán ngay!"
+    else:
+        set slot 22 of {_gui} to 1 of emerald named "&7Bán Tất Cả Cá Chưa Khóa" with lore "&7Không có cá chưa khóa nào để bán." and "&8Hãy đi câu để săn cá quý!"
+
+    if {cauca::challenge::%uuid of {_p}%::active} is true:
+        set {_cStep} to {cauca::challenge::%uuid of {_p}%::step} ? 0
+        set {_cReward} to {cauca::challenge::%uuid of {_p}%::current} ? 0
+        set {_cBtn} to 1 of tropical fish named "&6&l★ CÁ THỬ THÁCH ĐANG GIỮ ★" with lore "&7Tiền hiện tại: &a&l%emFormatMoney({_cReward})%$", "&7Số lần đã thả lại: &e%{_cStep}%/4", "" and "&e▶ Click để nhận tiền hoặc thả câu lại!"
+        enchant {_cBtn} with unbreaking 1
+        set slot 24 of {_gui} to {_cBtn}
+    else:
+        set slot 24 of {_gui} to 1 of gray dye named "&8Cá Thử Thách (Đang trống)" with lore "&7Chưa có Cá Vàng Thử Thách đang giữ." and "&8Tự sáng lên khi bạn câu trúng!"
+
+    # --- HÀNG 4: ĐIỀU HƯỚNG ---
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 31 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+function openCauCaDexGUI(p: player):
+    set {_gui} to chest inventory with 6 rows named "{@dex-gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 53:
+        set slot loop-value of {_gui} to {_pane}
+    set {_discTotal} to cauca dex discovered total for {_p}
+    set slot 4 of {_gui} to 1 of filled map named "&3&lBỘ SƯU TẬP CÁ QUÝ: &e%{_discTotal}%/16" with lore "&7Hàng: Cá Tuyết • Cá Hồi • Cá Nhiệt Đới • Cá Nóc" and "&7Cột: Đột Biến • Khổng Lồ • Thủy Quái • Thủy Thần"
+
+    set {_species::*} to "catuyet", "cahoi", "canhietdoi" and "canoc"
+    set {_tiers::*} to "dotbien", "khonglo", "thuyquai" and "thuythan"
+    set {_rowStarts::*} to 10, 19, 28 and 37
+    set {_ri} to 1
+    loop {_species::*}:
+        set {_sp} to loop-value
+        set {_baseSlot} to {_rowStarts::%{_ri}%}
+        set {_ci} to 0
+        loop {_tiers::*}:
+            set {_tr} to loop-value-2
+            set {_slot} to {_baseSlot} + ({_ci} * 2)
+            set {_cnt} to cauca dex count of {_sp} tier {_tr} for {_p}
+            set {_best} to cauca dex best kg of {_sp} tier {_tr} for {_p}
+            set {_it} to fishSpeciesIcon({_sp})
+            set {_spName} to fishSpeciesName({_sp})
+            set {_trName} to fishTierName({_tr})
+            if {_cnt} > 0:
+                set name of {_it} to "&f%{_spName}% &8[%{_trName}%&8]"
+                set lore of {_it} to "&a✔ Đã khám phá", "&7Số lần câu được: &e%{_cnt}% lần" and "&7Kỷ lục cá nhân: &6%{_best}% kg"
+                set slot {_slot} of {_gui} to {_it}
+            else:
+                set slot {_slot} of {_gui} to 1 of gray dye named "&8%{_spName}% [%uncolored {_trName}%]" with lore "&7✖ Chưa từng câu được ô này"
+            add 1 to {_ci}
+        add 1 to {_ri}
+
+    set slot 45 of {_gui} to 1 of arrow named "&e&l◀ Quay lại /cauca"
+    set slot 49 of {_gui} to 1 of sunflower named "&a&lLàm Mới"
+    set slot 53 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+# ============================================================
+# 7. SỰ KIỆN CLICK / DRAG / CLOSE & LỆNH DUY NHẤT /cauca
+# ============================================================
+on inventory click:
+    set {_title} to name of player's current inventory
+    if {_title} is "{@challenge-gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_uuid} to uuid of player
+        if {cauca::challenge::%{_uuid}%::active} is not true:
+            close inventory of player
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            set {cauca::challenge::%{_uuid}%::handling} to true
+            fishChallengeCashOut(player, false)
+            close inventory of player
+        else if {_s} is 15:
+            set {_step} to {cauca::challenge::%{_uuid}%::step} ? 0
+            if {_step} >= 4:
+                stop
+            set {_nowTs} to unix timestamp of now
+            set {_cdUntil} to {cauca::challenge::%{_uuid}%::retry-cd-until} ? 0
+            if {_nowTs} < {_cdUntil}:
+                set {_left} to ceil({_cdUntil} - {_nowTs})
+                send "&6&l[Cá Thử Thách] &eVui lòng chờ &f%{_left}%s &etrước khi thả câu lại!" to player
+                play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to player
+                stop
+            set {cauca::challenge::%{_uuid}%::retry-cd-until} to {_nowTs} + {@challenge-retry-delay-seconds}
+            set {_nextStep} to {_step} + 1
+            set {_chance} to fishChallengeSuccessRate({_nextStep})
+            set {_roll} to random integer between 1 and 100
+            if {_roll} <= {_chance}:
+                set {_base} to {cauca::challenge::%{_uuid}%::base} ? {@challenge-base-min}
+                set {_newReward} to fishChallengeReward({_base}, {_nextStep})
+                set {cauca::challenge::%{_uuid}%::step} to {_nextStep}
+                set {cauca::challenge::%{_uuid}%::current} to {_newReward}
+                set {_newMult} to fishChallengeMultiplier({_nextStep})
+                play sound "entity.player.levelup" with volume 0.9 and pitch (1 + ({_nextStep} * 0.15)) to player
+                send "&6&l[Cá Thử Thách] &aTHÀNH CÔNG lần %{_nextStep}%/4! &fPhần thưởng nâng lên &bx%{_newMult}% &8→ &a&l%emFormatMoney({_newReward})%$&f!" to player
+                if {_nextStep} >= 4:
+                    set {cauca::challenge::%{_uuid}%::handling} to true
+                    close inventory of player
+                    delete {cauca::challenge::%{_uuid}%::*}
+                    delete {cauca::challenge::%{_uuid}%}
+                    if {_newReward} > 0:
+                        emGiveMoney(player, {_newReward}, "cauca_challenge_win")
+                        add cauca challenge win for player earned {_newReward}
+                    send "&6&l[Cá Thử Thách] &aĐạt mốc tối đa 4/4! Đã tự động chuyển &a&l%emFormatMoney({_newReward})%$ &avề tài khoản của bạn!" to player
+                    fishChallengeCelebrate4(player, {_newReward})
+                else:
+                    emRawBroadcast("&6&l[Cá Thử Thách] &e%player% &fđã lên lần &a%{_nextStep}%/4 &f(&bx%{_newMult}% &8→ &a&l%emFormatMoney({_newReward})%$&f)!")
+                    openChallengeFishGUI(player)
+            else:
+                set {cauca::challenge::%{_uuid}%::handling} to true
+                set {_lost} to {cauca::challenge::%{_uuid}%::current} ? 0
+                delete {cauca::challenge::%{_uuid}%::*}
+                delete {cauca::challenge::%{_uuid}%}
+                close inventory of player
+                play sound "entity.item.break" with volume 1 and pitch 0.7 to player
+                send "&6&l[Cá Thử Thách] &cTHẤT BẠI ở lần %{_nextStep}%/4 (&e%{_chance}%%%&c)! Con cá đã vùng thoát, bạn mất &e%emFormatMoney({_lost})%$&c." to player
+        else if {_s} is 26:
+            close inventory of player
+        stop
+
+    if {_title} is "{@dex-gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 45:
+            openCauCaGUI(player)
+        else if {_s} is 49:
+            openCauCaDexGUI(player)
+        else if {_s} is 53:
+            close inventory of player
+        stop
+
+    if {_title} is "{@gui-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        set {_tier} to ""
+        if {_s} is 10:
+            set {_tier} to "dotbien"
+        else if {_s} is 12:
+            set {_tier} to "khonglo"
+        else if {_s} is 14:
+            set {_tier} to "thuyquai"
+        else if {_s} is 16:
+            set {_tier} to "thuythan"
+        if {_tier} is not "":
+            if "%click type%" contains "right":
+                toggle cauca bag lock of {_tier} for player
+                play sound "ui.button.click" with volume 0.7 and pitch 1.2 to player
+            else:
+                caucaSellTier(player, {_tier})
+            openCauCaGUI(player)
+            stop
+        if {_s} is 20:
+            openCauCaDexGUI(player)
+        else if {_s} is 22:
+            caucaSellAllUnlocked(player)
+            openCauCaGUI(player)
+        else if {_s} is 24:
+            if {cauca::challenge::%uuid of player%::active} is true:
+                openChallengeFishGUI(player)
+        else if {_s} is 27:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+        else if {_s} is 31:
+            openCauCaGUI(player)
+        else if {_s} is 35:
+            close inventory of player
+
+on inventory drag:
+    set {_title} to name of player's current inventory
+    if {_title} is "{@gui-title}" or "{@dex-gui-title}" or "{@challenge-gui-title}":
+        cancel event
+
+on inventory close:
+    if name of event-inventory is "{@challenge-gui-title}":
+        set {_uuid} to uuid of player
+        if {cauca::challenge::%{_uuid}%::handling} is true:
+            delete {cauca::challenge::%{_uuid}%::handling}
+            stop
+        if {cauca::challenge::%{_uuid}%::active} is true:
+            set {_step} to {cauca::challenge::%{_uuid}%::step} ? 0
+            set {_cur} to {cauca::challenge::%{_uuid}%::current} ? 0
+            send "&6&l[Cá Thử Thách] &eCon cá vẫn được giữ lại (&a%emFormatMoney({_cur})%$&e, lần %{_step}%/4)! Mở &f/cauca &eđể nhận hoặc thả câu lại." to player
+
+command /cauca:
+    trigger:
+        if sender is a player:
+            openCauCaGUI(player)
+            stop
+        if ({cauca::record-kg} ? 0) > 0:
+            send "&6&l★ KỶ LỤC CÂU CÁ SERVER ★"
+            send "&7Người giữ: &e%{cauca::record-player}% &7| Cá: &b%{cauca::record-name}% &7| Nặng: &a%{cauca::record-kg}% kg"
+        else:
+            send "&7Chưa có ai lập kỷ lục câu cá trên server."
+
+# Hàm tạo item cá quý vật lý (tương thích bản cũ cauca.sk)
+function taoCa(loai: text, pham: text, kg: number) :: item:
+    if {_loai} is "catuyet":
+        set {_ca} to 1 of cod
+        set {_ten} to "Cá Tuyết"
+    else if {_loai} is "cahoi":
+        set {_ca} to 1 of salmon
+        set {_ten} to "Cá Hồi"
+    else if {_loai} is "canhietdoi":
+        set {_ca} to 1 of tropical fish
+        set {_ten} to "Cá Nhiệt Đới"
+    else:
+        set {_ca} to 1 of pufferfish
+        set {_ten} to "Cá Nóc"
+    set {_gia} to fishCalcPrice({_pham}, {_kg})
+    if {_gia} <= 0:
+        return air
+    set {_tag} to fishTierName({_pham})
+    set name of {_ca} to "&f%{_ten}% &8[%{_tag}%&8]"
+    set lore of {_ca} to "&7Phẩm chất: %{_tag}%", "&7Cân nặng: &e%{_kg}% kg", "&7Giá trị: &a%emFormatMoney({_gia})%$" and "&8Dùng /banca để bán lấy tiền"
+    set persistent data tag "survival_events:fish-price" of {_ca} to {_gia}
+    set persistent data tag "survival_events:fish-tier" of {_ca} to {_pham}
+    return {_ca}
+
+command /cathuthach:
+    executable by: players
+    trigger:
+        if {cauca::challenge::%uuid of player%::active} is true:
+            openChallengeFishGUI(player)
+        else:
+            send "&6[Cá Thử Thách] &7Bạn hiện chưa giữ con Cá Vàng Thử Thách nào. Hãy đi câu cá để gặp!"
+
+command /kylucca:
+    trigger:
+        if ({cauca::record-kg} ? 0) > 0:
+            send "&6&l★ KỶ LỤC CÂU CÁ SERVER ★"
+            send "&7Người giữ: &e%{cauca::record-player}% &7| Cá: &b%{cauca::record-name}% &7| Nặng: &a%{cauca::record-kg}% kg"
+        else:
+            send "&7Chưa có ai lập kỷ lục câu cá trên server."
+
+command /banca:
+    executable by: players
+    trigger:
+        # 1) Bán cá chưa khóa trong Giỏ Cá Ảo (SQLite)
+        caucaSellAllUnlocked(player)
+        # 2) Bán thêm cá quý vật lý có tag survival_events:fish-price (nếu có trong túi)
+        set {_physQty} to 0
+        set {_physTotal} to 0
+        loop integers from 0 to 35:
+            set {_it} to slot loop-value of player's inventory
+            if {_it} is not air:
+                set {_fp} to number data tag "survival_events:fish-price" of {_it}
+                if {_fp} is set:
+                    if {_fp} > 0:
+                        set {_amt} to item amount of {_it}
+                        add {_amt} to {_physQty}
+                        add ({_fp} * {_amt}) to {_physTotal}
+                        set slot loop-value of player's inventory to air
+        if {_physQty} > 0:
+            set {_finalPhys} to fishCalcSellValue(player, {_physQty}, {_physTotal})
+            emGiveMoney(player, {_finalPhys}, "cauca_sell_phys")
+            send "&b[Câu Cá] &aĐã bán thêm &e%{_physQty}% &acá quý trong túi đồ → &e+%emFormatMoney({_finalPhys})%$&a!" to player

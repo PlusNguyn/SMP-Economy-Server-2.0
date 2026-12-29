@@ -1,0 +1,422 @@
+# ============================================================
+# KỸ NĂNG 5 CÔNG CỤ [VIP] (05_upgrade_charms/vip_tools.sk)
+# Copy từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
+# - mine_3x3     (Cúp Địa Tâm: đào 3x3, Shift = 1x1)
+# - tunnel_pick  (Cúp Mũi Khoan Hầm: đào hầm 1x2x5, Shift = 1x1)
+# - farm_scythe  (Cuốc Thần Nông: thu hoạch 3x3, tự trồng lại, thưởng tiền)
+# - builder_axe  (Rìu Đại Kiến Trúc Sư: chặt cây hàng loạt tối đa 24 gỗ)
+# - ranch_shovel (Xẻng Địa Chủ: xúc đất/cát/sỏi/tuyết 3x3, Shift = 1x1)
+# (Cần Câu Hải Vương fish_rod đã chạy trong 03_events/event_fishing.sk)
+# ============================================================
+
+on load:
+    delete {vip::breaking::*}
+
+on unload:
+    delete {vip::breaking::*}
+
+on quit:
+    delete {vip::breaking::%uuid of player%}
+
+function vipIsContainerOrProtected(b: block) :: boolean:
+    set {_t} to "%type of {_b}%" in lower case
+    if {_t} contains "shulker" or "anvil" or "furnace" or "smoker" or "hopper" or "dispenser" or "dropper" or "brewing" or "enchanting" or "ender chest" or "beacon" or "conduit" or "spawner" or "observer" or "crafter" or "cauldron" or "bell" or "trial" or "vault" or "lodestone" or "respawn":
+        return true
+    if {_t} contains "chest" or "barrel" or "jukebox" or "lectern" or "obsidian" or "ancient debris" or "reinforced deepslate" or "suspicious" or "bedrock" or "portal" or "command" or "structure" or "jigsaw" or "barrier" or "light":
+        return true
+    return false
+
+function vipIsMatureCrop(b: block) :: boolean:
+    if {_b} is wheat or carrots or potatoes:
+        if "%block data of {_b}%" contains "age=7":
+            return true
+        return false
+    if {_b} is beetroots or nether wart or sweet berry bush:
+        if "%block data of {_b}%" contains "age=3":
+            return true
+        return false
+    if {_b} is cocoa:
+        if "%block data of {_b}%" contains "age=2":
+            return true
+        return false
+    if {_b} is melon or pumpkin:
+        return true
+    return false
+
+function vipCropKey(b: block) :: text:
+    if {_b} is wheat:
+        return "wheat"
+    if {_b} is carrots:
+        return "carrots"
+    if {_b} is potatoes:
+        return "potatoes"
+    if {_b} is beetroots:
+        return "beetroots"
+    if {_b} is nether wart:
+        return "nether wart"
+    if {_b} is sweet berry bush:
+        return "sweet berry bush"
+    return ""
+
+function vipCanReplantAt(loc: location, cropKey: text) :: boolean:
+    if block at {_loc} is not air:
+        return false
+    set {_below} to block below block at {_loc}
+    if {_cropKey} is "wheat" or "carrots" or "potatoes" or "beetroots":
+        if {_below} is farmland:
+            return true
+        return false
+    if {_cropKey} is "nether wart":
+        if {_below} is soul sand:
+            return true
+        return false
+    if {_cropKey} is "sweet berry bush":
+        if {_below} is air or cave air or void air or water or lava:
+            return false
+        return true
+    return false
+
+function vipBreak3x3(p: player, center: block, mode: text):
+    set {_cLoc} to location of {_center}
+    set {_plane} to "zy"
+    if {_mode} is "farm_scythe":
+        set {_plane} to "xz"
+    else if pitch of {_p} >= 45:
+        set {_plane} to "xz"
+    else if pitch of {_p} <= -45:
+        set {_plane} to "xz"
+    else:
+        set {_yaw} to mod(yaw of {_p}, 360)
+        if {_yaw} < 0:
+            add 360 to {_yaw}
+        if {_yaw} <= 45:
+            set {_plane} to "xy"
+        else if {_yaw} >= 315:
+            set {_plane} to "xy"
+        else if {_yaw} >= 135:
+            if {_yaw} <= 225:
+                set {_plane} to "xy"
+
+    delete {_targets::*}
+    loop integers from -1 to 1:
+        set {_u} to loop-value
+        loop integers from -1 to 1:
+            set {_v} to loop-value-2
+            if {_u} is 0:
+                if {_v} is 0:
+                    continue
+            if {_plane} is "xz":
+                set {_dx} to {_u}
+                set {_dy} to 0
+                set {_dz} to {_v}
+            else if {_plane} is "xy":
+                set {_dx} to {_u}
+                set {_dy} to {_v}
+                set {_dz} to 0
+            else:
+                set {_dx} to 0
+                set {_dy} to {_v}
+                set {_dz} to {_u}
+            set {_nb} to block at location((x-coord of {_cLoc}) + {_dx}, (y-coord of {_cLoc}) + {_dy}, (z-coord of {_cLoc}) + {_dz}, world of {_cLoc})
+            if {_nb} is air or cave air or void air or water or lava:
+                continue
+            if {_mode} is "farm_scythe":
+                if vipIsMatureCrop({_nb}) is not true:
+                    continue
+            else:
+                if vipIsContainerOrProtected({_nb}) is true:
+                    continue
+                set {_hard} to block hardness of (type of {_nb})
+                if {_hard} < 0:
+                    continue
+                if {_mode} is "mine_3x3":
+                    if {_hard} > 10:
+                        continue
+                    if type of {_nb} is not tagged with minecraft block tag "mineable/pickaxe":
+                        continue
+                else if {_mode} is "ranch_shovel":
+                    if {_hard} > 3:
+                        continue
+                    if type of {_nb} is not tagged with minecraft block tag "mineable/shovel":
+                        continue
+            add {_nb} to {_targets::*}
+
+    if size of {_targets::*} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {vip::breaking::%{_uuid}%} to true
+    set {_replantN} to 0
+    loop {_targets::*}:
+        if text data tag "survival_events:vip_item" of {_p}'s tool is not {_mode}:
+            stop loop
+        if {_mode} is "farm_scythe":
+            set {_ck} to vipCropKey(loop-value)
+            if {_ck} is not "":
+                add 1 to {_replantN}
+                set {_replantLoc::%{_replantN}%} to location of loop-value
+                set {_replantType::%{_replantN}%} to type of loop-value
+                set {_replantKey::%{_replantN}%} to {_ck}
+            emGiveMoney({_p}, random integer between 15 and 35, "vip_farm_scythe")
+        make {_p} break loop-value
+    delete {vip::breaking::%{_uuid}%}
+    if {_replantN} > 0:
+        wait 1 tick
+        loop integers from 1 to {_replantN}:
+            set {_rl} to {_replantLoc::%loop-value%}
+            if vipCanReplantAt({_rl}, {_replantKey::%loop-value%}) is true:
+                set block at {_rl} to {_replantType::%loop-value%}
+                if age of block at {_rl} is set:
+                    set age of block at {_rl} to 0
+
+function vipBreakTunnel2x1x5(p: player, center: block):
+    set {_cLoc} to location of {_center}
+    set {_w} to world of {_cLoc}
+    set {_cx} to x-coord of {_cLoc}
+    set {_cy} to y-coord of {_cLoc}
+    set {_cz} to z-coord of {_cLoc}
+    set {_pitch} to pitch of {_p}
+    set {_yaw} to mod(yaw of {_p}, 360)
+    if {_yaw} < 0:
+        add 360 to {_yaw}
+
+    delete {_targets::*}
+    if {_pitch} >= 50:
+        set {_wx} to 0
+        set {_wz} to 1
+        if {_yaw} <= 45:
+            set {_wx} to 1
+            set {_wz} to 0
+        else if {_yaw} >= 315:
+            set {_wx} to 1
+            set {_wz} to 0
+        else if {_yaw} >= 135:
+            if {_yaw} <= 225:
+                set {_wx} to 1
+                set {_wz} to 0
+        loop integers from 0 to 4:
+            set {_step} to loop-value
+            loop integers from 0 to 1:
+                set {_hi} to loop-value-2
+                if {_step} is 0:
+                    if {_hi} is 0:
+                        continue
+                set {_nb} to block at location({_cx} + ({_wx} * {_hi}), {_cy} - {_step}, {_cz} + ({_wz} * {_hi}), {_w})
+                if {_nb} is air or cave air or void air or water or lava:
+                    continue
+                if vipIsContainerOrProtected({_nb}) is true:
+                    continue
+                set {_hard} to block hardness of (type of {_nb})
+                if {_hard} < 0:
+                    continue
+                if {_hard} > 10:
+                    continue
+                if type of {_nb} is not tagged with minecraft block tag "mineable/pickaxe":
+                    continue
+                add {_nb} to {_targets::*}
+    else if {_pitch} <= -50:
+        set {_wx} to 0
+        set {_wz} to 1
+        if {_yaw} <= 45:
+            set {_wx} to 1
+            set {_wz} to 0
+        else if {_yaw} >= 315:
+            set {_wx} to 1
+            set {_wz} to 0
+        else if {_yaw} >= 135:
+            if {_yaw} <= 225:
+                set {_wx} to 1
+                set {_wz} to 0
+        loop integers from 0 to 4:
+            set {_step} to loop-value
+            loop integers from 0 to 1:
+                set {_hi} to loop-value-2
+                if {_step} is 0:
+                    if {_hi} is 0:
+                        continue
+                set {_nb} to block at location({_cx} + ({_wx} * {_hi}), {_cy} + {_step}, {_cz} + ({_wz} * {_hi}), {_w})
+                if {_nb} is air or cave air or void air or water or lava:
+                    continue
+                if vipIsContainerOrProtected({_nb}) is true:
+                    continue
+                set {_hard} to block hardness of (type of {_nb})
+                if {_hard} < 0:
+                    continue
+                if {_hard} > 10:
+                    continue
+                if type of {_nb} is not tagged with minecraft block tag "mineable/pickaxe":
+                    continue
+                add {_nb} to {_targets::*}
+    else:
+        set {_fx} to 0
+        set {_fz} to 1
+        if {_yaw} > 45:
+            if {_yaw} <= 135:
+                set {_fx} to -1
+                set {_fz} to 0
+            else if {_yaw} <= 225:
+                set {_fx} to 0
+                set {_fz} to -1
+            else if {_yaw} < 315:
+                set {_fx} to 1
+                set {_fz} to 0
+        set {_hStep} to 1
+        if {_cy} >= floor(y-coord of {_p}) + 1:
+            set {_hStep} to -1
+        loop integers from 0 to 4:
+            set {_step} to loop-value
+            loop integers from 0 to 1:
+                set {_hi} to loop-value-2
+                if {_step} is 0:
+                    if {_hi} is 0:
+                        continue
+                set {_nb} to block at location({_cx} + ({_fx} * {_step}), {_cy} + ({_hStep} * {_hi}), {_cz} + ({_fz} * {_step}), {_w})
+                if {_nb} is air or cave air or void air or water or lava:
+                    continue
+                if vipIsContainerOrProtected({_nb}) is true:
+                    continue
+                set {_hard} to block hardness of (type of {_nb})
+                if {_hard} < 0:
+                    continue
+                if {_hard} > 10:
+                    continue
+                if type of {_nb} is not tagged with minecraft block tag "mineable/pickaxe":
+                    continue
+                add {_nb} to {_targets::*}
+
+    if size of {_targets::*} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {vip::breaking::%{_uuid}%} to true
+    loop {_targets::*}:
+        if text data tag "survival_events:vip_item" of {_p}'s tool is not "tunnel_pick":
+            stop loop
+        make {_p} break loop-value
+    delete {vip::breaking::%{_uuid}%}
+
+function vipChopTree(p: player, origin: block):
+    set {_logType} to type of {_origin}
+    if {_logType} is not tagged with minecraft block tag "logs":
+        stop
+    set {_originLoc} to location of {_origin}
+    set {_queue::1} to {_originLoc}
+    set {_visited::%{_originLoc}%} to true
+    set {_qHead} to 1
+    set {_qTail} to 1
+    delete {_targets::*}
+    set {_leafCount} to 0
+    while {_qHead} <= {_qTail}:
+        if size of {_targets::*} >= 24:
+            stop loop
+        set {_curLoc} to {_queue::%{_qHead}%}
+        add 1 to {_qHead}
+        loop blocks in radius 1.8 around {_curLoc}:
+            set {_lb} to loop-block
+            set {_lbLoc} to location of {_lb}
+            if {_leafCount} < 3:
+                if type of {_lb} is tagged with minecraft block tag "leaves":
+                    add 1 to {_leafCount}
+                else if "%type of {_lb}%" contains "wart block":
+                    add 1 to {_leafCount}
+            if {_visited::%{_lbLoc}%} is not true:
+                if type of {_lb} is {_logType}:
+                    if size of {_targets::*} < 24:
+                        set {_visited::%{_lbLoc}%} to true
+                        add 1 to {_qTail}
+                        set {_queue::%{_qTail}%} to {_lbLoc}
+                        add {_lb} to {_targets::*}
+    if {_leafCount} < 3:
+        loop blocks in radius 3.5 around {_originLoc}:
+            set {_lb} to loop-block
+            if type of {_lb} is tagged with minecraft block tag "leaves":
+                add 1 to {_leafCount}
+            else if "%type of {_lb}%" contains "wart block":
+                add 1 to {_leafCount}
+            if {_leafCount} >= 3:
+                stop loop
+    if {_leafCount} < 3:
+        if size of {_targets::*} > 0:
+            set {_lastLog} to {_targets::%size of {_targets::*}%}
+            loop blocks in radius 3.5 around location of {_lastLog}:
+                set {_lb} to loop-block
+                if type of {_lb} is tagged with minecraft block tag "leaves":
+                    add 1 to {_leafCount}
+                else if "%type of {_lb}%" contains "wart block":
+                    add 1 to {_leafCount}
+                if {_leafCount} >= 3:
+                    stop loop
+    if {_leafCount} < 3:
+        stop
+    if size of {_targets::*} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {vip::breaking::%{_uuid}%} to true
+    loop {_targets::*}:
+        if text data tag "survival_events:vip_item" of {_p}'s tool is not "builder_axe":
+            stop loop
+        make {_p} break loop-value
+    delete {vip::breaking::%{_uuid}%}
+
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_uuid} to uuid of player
+    if {vip::breaking::%{_uuid}%} is true:
+        stop
+    set {_vip} to text data tag "survival_events:vip_item" of player's tool
+    if {_vip} is not set:
+        stop
+    if {_vip} is "farm_scythe":
+        if vipIsMatureCrop(event-block) is true:
+            set {_replantKey} to vipCropKey(event-block)
+            if {_replantKey} is not "":
+                set {_replantLoc} to location of event-block
+                set {_replantType} to type of event-block
+            emGiveMoney(player, random integer between 15 and 35, "vip_farm_scythe")
+            if player is not sneaking:
+                vipBreak3x3(player, event-block, "farm_scythe")
+            if {_replantKey} is not "":
+                wait 1 tick
+                if vipCanReplantAt({_replantLoc}, {_replantKey}) is true:
+                    set block at {_replantLoc} to {_replantType}
+                    if age of block at {_replantLoc} is set:
+                        set age of block at {_replantLoc} to 0
+        stop
+    if player is sneaking:
+        stop
+    if {_vip} is "mine_3x3":
+        if vipIsContainerOrProtected(event-block) is true:
+            stop
+        set {_hard} to block hardness of (type of event-block)
+        if {_hard} < 0:
+            stop
+        if {_hard} > 10:
+            stop
+        if type of event-block is tagged with minecraft block tag "mineable/pickaxe":
+            vipBreak3x3(player, event-block, "mine_3x3")
+    else if {_vip} is "tunnel_pick":
+        if vipIsContainerOrProtected(event-block) is true:
+            stop
+        set {_hard} to block hardness of (type of event-block)
+        if {_hard} < 0:
+            stop
+        if {_hard} > 10:
+            stop
+        if type of event-block is tagged with minecraft block tag "mineable/pickaxe":
+            vipBreakTunnel2x1x5(player, event-block)
+    else if {_vip} is "ranch_shovel":
+        if vipIsContainerOrProtected(event-block) is true:
+            stop
+        set {_hard} to block hardness of (type of event-block)
+        if {_hard} < 0:
+            stop
+        if {_hard} > 3:
+            stop
+        if type of event-block is tagged with minecraft block tag "mineable/shovel":
+            vipBreak3x3(player, event-block, "ranch_shovel")
+    else if {_vip} is "builder_axe":
+        if {em::placed::%location of event-block%} is true:
+            stop
+        if type of event-block is tagged with minecraft block tag "logs":
+            vipChopTree(player, event-block)

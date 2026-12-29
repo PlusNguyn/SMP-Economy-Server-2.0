@@ -72,7 +72,7 @@ Tài liệu ghi nhớ toàn bộ định hướng, cơ chế giữ lại / thay 
 ## 3. Hệ thống Level (1 – 9999) & mở khóa Shop
 
 - **Giới hạn cấp:** LV `1` – `9999`.
-- **Chỉ số:** Mỗi LV cộng **1 điểm chỉ số**. **Bỏ lệnh `/tiemnang`** để gộp chung vào cơ chế LV này.
+- **Chỉ số:** Mỗi **10 LV** mới đạt lần đầu cộng **1 điểm kỹ năng** (lưu `lv::maxlv`, chống chết tụt cấp cày lại), tự chọn cộng vào 1 trong 6 chỉ số trong `/capdo` (Trái: +1, Phải: +5, Shift+Trái: Tất cả). **Bỏ lệnh `/tiemnang`** để gộp chung vào cơ chế LV này.
 - **Cách tăng điểm LV:** Mọi hành động **kiếm tiền**, **tiêu tiền**, **nhận XP** đều cộng điểm tiến trình LV.
 - **Mở khóa Shop:**
   - Mỗi LV mở khóa **1 item hoặc 1 bộ item** trong shop (ví dụ: bộ gỗ sồi, bộ gỗ vân sam, bộ trang trí gỗ anh đào, ...).
@@ -162,14 +162,14 @@ Tài liệu ghi nhớ toàn bộ định hướng, cơ chế giữ lại / thay 
 ## 9. Trạng thái hiện thực (đã tạo mã nguồn)
 
 - **Plugin lưu trữ SQLite:** [SmpSqliteDB.jar](file:///c:/GitHub%20Project/SMP%20server%202/plugins/SmpSqliteDB.jar) (mã nguồn tại `tools/SmpSqliteDB/`), lưu database tại `plugins/SmpSqliteDB/smp_data.db` (chế độ WAL, dùng `sqlite-jdbc-3.49.1.0.jar` đi kèm Paper). Lệnh quản trị: `/smpdb status | count | get | set | del | keys | logs`.
-- **Bộ 9 Skript trong `plugins/Skript/scripts/`:**
-  - `core_sqlite.sk` — wrapper SQLite, world/time, kinh tế & log, hook cộng điểm LV, chống AFK, force-load.
-  - `seasons.sk` — 4 mùa & ngoại lệ biome (sa mạc luôn đói, đảo băng luôn lạnh), broadcast chuyển mùa **1 lần**, trọng số sự kiện theo mùa (`/4mua`, `/mua`).
-  - `event_manager.sk` — chu kỳ 8 ngày (phương án khuyến nghị: 2 sự kiện chính 2 ngày + ngày nghỉ + Kiến thiết/Truy nã + Trăng tròn + Boss đêm + Sàn đầu tư 1 ngày cuối mùa), menu trung tâm `/sukien`, admin `/eventmanager`.
-  - `events_activities.sk` — tách riêng Bội thu, Khai khoáng, Câu cá, Đánh quái, Trading, Alchemy (cộng tiền trực tiếp, bỏ item phẩm chất), giữ Kiến thiết (`/kienthiet`) và Truy nã (`/truyna`).
-  - `level_shop.sk` — LV `1–9999` (tiến trình **chậm**, chỉnh trong `options:` của file), mỗi LV +1 chỉ số (đã gộp `/tiemnang` về `/capdo`), thưởng XP+tiền sau LV `999`, phạt chết trừ `1–3` cấp giữ nguyên điểm chỉ số. **Mở khóa mua trực tiếp trong `EconomyShopGUI` (`/shop`)** qua `SmpSqliteDB.jar` (chặn `PreTransactionEvent` nếu chưa đủ LV hoặc chưa từng kiếm block gốc/item; cấu hình tại `plugins/SmpSqliteDB/shop_unlocks.yml`). Lệnh `/shopcap` hiển thị tiến độ mở khóa và nút mở thẳng `/shop`.
-  - `upgrade_charms.sk` — gộp Rèn + Tinh luyện tối đa `+999` (`/ren`, `/tinhluyen`, `/nangcap`) và hệ thống Bùa (`/bua`, có **Bùa x2 điểm LV**, dùng bùa mới mất bùa cũ).
-  - `special_shop.sk` — gộp Vòng quay / Shop bí ẩn / Chợ đen vào 1 lệnh `/cho` (alias `/vongquay`, `/bian`, `/choden`) và **Hòm quà bí ẩn** (`/homqua`, alias `/xoso`).
-  - `boss_market_sell.sk` — Boss đêm gộp thưởng Thần tài + scale HP/DMG theo số người online (`/bossdem`), Sàn đầu tư 3 mã (`KHOANG`, `NONG`, `THUY`, mở 1 ngày cuối mùa, `/sandautu`), Bán nhanh (`/bannhanh`, yêu cầu LV >= 30 + công cụ mạnh, chỉ bán phần vượt 1 stack `> 64`).
-  - `scoreboard_hud.sk` — FastBoard HUD (`/sb`).
+- **Bộ 35 Skript đã tách riêng theo từng chức năng trong `plugins/Skript/scripts/` (dễ debug, reload từng file bằng `/sk reload <thư_mục>/<tên_file>.sk`, tắt tạm bằng tiền tố `-`):**
+  - `01_core/` — `sqlite_db.sk`, `core_utils.sk`, `core_economy.sk`, `core_anti_afk.sk`, `core_world_safety.sk`.
+  - `02_seasons/` — `seasons_core.sk`, `seasons_effects.sk`, `seasons_gui.sk` (`/4mua`, `/mua`).
+  - `03_events/` — `event_names.sk` (kho tên sự kiện ngẫu nhiên), `event_scheduler.sk`, `event_hub_gui.sk` (`/sukien`), `event_admin_gui.sk` (`/eventmanager`), `event_activity_common.sk`, `event_mining.sk`, `event_harvest.sk`, `event_fishing.sk` (Giỏ Cá Ảo SQLite 3 bảng `cauca_bag`/`cauca_dex`/`cauca_stats`, lệnh duy nhất `/cauca` 4 hàng, đã bỏ `/banca`, `/kylucca`, `/cathuthach`), `event_combat.sk`, `event_trading.sk`, `event_alchemy.sk`, `event_builders_day.sk` (`/kienthiet`), `event_bounty.sk` (`/truyna`).
+  - `04_level_shop/` — `level_system.sk`, `level_gui.sk` (`/capdo`, `/tiemnang`), `shop_discovery.sk`, `shop_unlock_gui.sk` (`/shopcap`, mở khóa mua trực tiếp trong `EconomyShopGUI` `/shop` qua `SmpSqliteDB.jar`, cấu hình tại `plugins/SmpSqliteDB/shop_unlocks.yml`).
+  - `05_upgrade_charms/` — `upgrade_forge.sk` (`/ren`, `/tinhluyen`, `/nangcap`), `charms.sk` (`/bua`), `vip_items.sk` (`/vipitem` admin: 4 vũ khí + 6 công cụ `[VIP]` & bảo vệ đe), `vip_tools.sk`, `vip_weapons.sk`.
+  - `06_special_shop/` — `cho_hub.sk` (`/cho`), `cho_wheel.sk`, `cho_mystery_shop.sk`, `cho_black_market.sk`, `mystery_box.sk` (`/homqua`, `/xoso`).
+  - `07_boss_market_sell/` — `night_boss.sk` (`/bossdem`), `stock_market.sk` (`/chungkhoan`, `/ck` — 6 mã `GO`, `THEP`, `DAQUY`, `VAILUA`, `THUCPHAM`, `THUOC`, mở 6/8 ngày đầu mùa 06:00–18:00, nhịp 90s, T+1, tin tức/tin đồn, escrow `/ck nhantien`), `quick_sell.sk` (`/bannhanh`).
+  - `08_ui/` — `scoreboard_hud.sk` (`/sb`, `/scoreboard`), `virtual_bag.sk` (Kho Nhận Thưởng / Túi Đồ Ảo 1 chiều `/tui`, `/kho` — SQLite `tui_mailbox` & `tui_virtual`, tab Vật Phẩm Ảo, lối tắt `/cauca`, hàm phát đồ an toàn `vqGiveItemSafe`).
+  - `09_admin/` — `admin_economy.sk` (`/ecoadmin`, `/kinhte`, `/dongtien` — chỉ admin: thống kê IN/OUT lãi lỗ theo kỳ, lưu SQLite, chỉnh & tự tối ưu hệ số GIÁ / THƯỞNG).
 - **Cần kiểm tra trực tiếp trên server:** chạy restart server (để nạp `SmpSqliteDB.jar`) rồi kiểm tra console thấy `All scripts loaded without errors.` (nếu cần, tắt mục `scoreboard` trong `plugins/TAB/config.yml` để tránh xung đột với `/sb`).

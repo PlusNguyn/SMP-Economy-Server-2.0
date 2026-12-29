@@ -1,0 +1,93 @@
+# ============================================================
+# CORE ECONOMY & AUDIT LOG (01_core/core_economy.sk)
+# Quản lý thu/chi tiền, ghi log SQLite, góp quỹ Hòm Quà & hook điểm LV
+# ============================================================
+
+options:
+    em-eco-log-min: 500
+    em-homqua-pot-cap: 1000000
+
+function emLogEco(p: offline player, dir: text, amount: number, source: text):
+    if {_amount} <= 0:
+        stop
+    if {_dir} is "IN":
+        add {_amount} to {em::eco-in::%{_source}%}
+    else if {_dir} is "OUT":
+        add {_amount} to {em::eco-out::%{_source}%}
+    ecoAdminRecord({_dir}, {_source}, {_amount})
+    if {_amount} < {@em-eco-log-min}:
+        stop
+    set {_pname} to name of {_p}
+    if {_pname} is not set:
+        set {_pname} to "unknown"
+    dbLog("eco", {_pname}, "%{_dir}% | %{_source}% | %round({_amount})%")
+
+function emAddMysteryPot(amount: number) :: number:
+    if {_amount} <= 0:
+        return 0
+    set {_cur} to ({homqua::pot} ? 0) + ({homqua::next_pot} ? 0)
+    set {_room} to max(0, {@em-homqua-pot-cap} - {_cur})
+    set {_add} to min({_amount}, {_room})
+    if {_add} > 0:
+        add {_add} to {homqua::next_pot}
+        dbSetNum("homqua", "next_pot", {homqua::next_pot})
+    return {_add}
+
+function emTryCharge(p: player, amount: number, source: text) :: boolean:
+    if {_p} is not online:
+        return false
+    if {_amount} < 0:
+        return false
+    if {_amount} is 0:
+        return true
+    set {_before} to balance of {_p}
+    if {_before} is not set:
+        return false
+    if {_before} < {_amount}:
+        return false
+    subtract {_amount} from balance of {_p}
+    set {_after} to balance of {_p}
+    if {_after} is not set:
+        add {_amount} to balance of {_p}
+        emLogEco({_p}, "ERR", {_amount}, "%{_source}%_after_unset")
+        return false
+    if {_after} < -0.01:
+        add {_amount} to balance of {_p}
+        emLogEco({_p}, "ERR", {_amount}, "%{_source}%_negative_rollback")
+        return false
+    if {_after} > {_before} - {_amount} + 0.01:
+        return false
+    emLogEco({_p}, "OUT", {_amount}, {_source})
+    # Góp quỹ Hòm Quà Bí Ẩn (loại trừ sàn đầu tư / chứng khoán để chống bơm quỹ)
+    if {_source} is "upgrade_fee":
+        emAddMysteryPot(round({_amount} * 0.25))
+    else if {_source} is not "sandautu_buy":
+        if {_source} is not "chungkhoan_buy":
+            emAddMysteryPot(round({_amount} * 0.08))
+    # Cộng điểm LV khi tiêu tiền (trừ giao dịch sàn lặp lại)
+    if {_source} is not "sandautu_buy":
+        if {_source} is not "chungkhoan_buy":
+            lvOnSpendMoney({_p}, {_amount})
+    return true
+
+function emGiveMoney(p: offline player, amount: number, source: text):
+    if {_amount} <= 0:
+        stop
+    set {_finalAmt} to {_amount}
+    set {_noMult} to false
+    if {_source} is "sandautu_sell" or "sandautu_settle" or "chungkhoan_sell" or "chungkhoan_season_settle" or "chungkhoan_escrow" or "chungkhoan_refund" or "lv_reward" or "homqua_refund":
+        set {_noMult} to true
+    set {_noEcoRewardMult} to {_noMult}
+    if {_source} is "homqua_free" or "homqua_golden_box" or "homqua_regular_box" or "homqua_reward":
+        set {_noEcoRewardMult} to true
+    if {_noEcoRewardMult} is false:
+        set {_finalAmt} to round({_finalAmt} * ecoRewardMult())
+    if {_p} is online:
+        if {_noMult} is false:
+            set {_mult} to charmGetMoneyMultiplier({_p})
+            set {_finalAmt} to round({_finalAmt} * {_mult})
+    add {_finalAmt} to balance of {_p}
+    emLogEco({_p}, "IN", {_finalAmt}, {_source})
+    if {_p} is online:
+        if {_noMult} is false:
+            lvOnEarnMoney({_p}, {_finalAmt})

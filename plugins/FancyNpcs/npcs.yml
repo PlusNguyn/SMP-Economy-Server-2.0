@@ -1,0 +1,223 @@
+npcs:
+  c1f12468-b6ff-4655-906e-f6fe1719786a:
+    name: HuongDan
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <green><bold>Hướng Dẫn</bold></green>
+    type: ALLAY
+    location:
+      world: spawn_world
+      x: 8.5
+      y: 1.0
+      z: 121.5
+      yaw: -179.70593
+      pitch: -2.4000182
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.6
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    attributes:
+      dancing: 'true'
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: sukien
+  2f52a9d5-3900-4e7f-b746-16d3500d9de8:
+    name: CuaHang
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <gold><bold>Cửa Hàng</bold></gold>
+    type: WANDERING_TRADER
+    location:
+      world: spawn_world
+      x: -4.5
+      y: 1.0
+      z: 107.5
+      yaw: -88.35062
+      pitch: 8.099597
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.0
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: shop
+  33891348-61a2-410d-add2-d80122157a0d:
+    name: KyNang
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <green><bold>Kỹ Năng</bold></green>
+    type: FOX
+    location:
+      world: spawn_world
+      x: 18.5
+      y: 1.0
+      z: 97.5
+      yaw: 92.70447
+      pitch: -4.6500344
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.6
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    attributes:
+      type: RED
+      pose: sitting
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: kynang
+  2f37f46b-05e5-4e13-89a5-f9318f37c42c:
+    name: CapDo
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <blue><bold>Cấp Độ - LV</bold></blue>
+    type: FROG
+    location:
+      world: spawn_world
+      x: 22.5
+      y: 1.0
+      z: 107.5
+      yaw: 92.55493
+      pitch: 0.14994247
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.7
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    attributes:
+      variant: warm
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: capdo
+  4b0843cd-460a-4a31-89ac-356f591ed14c:
+    name: DichChuyen
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <blue><bold>Dịch Chuyển</bold></blue>
+    type: ENDERMAN
+    location:
+      world: spawn_world
+      x: -1.5
+      y: 1.0
+      z: 97.5
+      yaw: -91.34741
+      pitch: -3.4504597
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.0
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    attributes:
+      carried: crying_obsidian
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: world
+  24316be2-4ade-42ad-a836-66977fdd4b86:
+    name: HopQuaBiAn
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <gold><bold>Hộp Quà Bí Ẩn</bold></gold>
+    type: AXOLOTL
+    location:
+      world: spawn_world
+      x: 18.5
+      y: 1.0
+      z: 117.5
+      yaw: 91.04813
+      pitch: 8.999723
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 1.8
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    attributes:
+      variant: BLUE
+      playing_dead: 'false'
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: homqua
+  bc1d88f0-bb58-4bc6-bbf6-feace92709b6:
+    name: ThoRen
+    creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac
+    displayName: <red><bold>Thợ Rèn</bold></red>
+    type: IRON_GOLEM
+    location:
+      world: spawn_world
+      x: -1.5
+      y: 1.0
+      z: 117.5
+      yaw: -89.8522
+      pitch: -0.9003818
+    showInTab: false
+    spawnEntity: true
+    collidable: true
+    glowing: false
+    glowingColor: white
+    turnToPlayer: true
+    turnToPlayerDistance: 6
+    interactionCooldown: 1.0
+    scale: 0.9
+    visibility_distance: -1
+    visibility: ALL
+    skin:
+      mirrorSkin: false
+    actions:
+      ANY_CLICK:
+        '1':
+          action: player_command
+          value: ren

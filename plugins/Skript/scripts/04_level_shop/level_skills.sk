@@ -1,0 +1,927 @@
+# ============================================================
+# KỸ NĂNG VŨ KHÍ & CÔNG CỤ THEO CẤP ĐỘ 10–1000 (04_level_shop/level_skills.sk)
+# - Mỗi 10 cấp tăng 1 bậc sức mạnh (tier = floor(min(1000, lv) / 10), tối đa 100 bậc tại LV 1000)
+# - Kích hoạt bằng CHUỘT PHẢI (cận chiến & công cụ chính không cần Shift;
+#   Cung/Nỏ/Đinh Ba/Cần Câu dùng Shift + Chuột phải để không vướng thao tác gốc)
+# - Có thể xem & kích hoạt qua GUI /kynang (/skill, /skills) hoặc lệnh nhanh
+#
+# VŨ KHÍ (5):
+# - Kiếm     (LV 15+): Trảm Huyết Tối Đa — chém theo % máu tối đa mục tiêu + chém sóng AoE khi bật
+# - Chùy     (LV 25+): Cuồng Nộ Trọng Kích — tăng % sát thương chùy + rơi đập sóng xung kích + bật nhảy
+# - Giáo     (LV 20+): Xung Kích Thần Thương — lướt tới, Tốc Độ II, tăng % sát thương (+bonus cưỡi thú/chạy)
+# - Cung/Nỏ  (LV 25+): Mưa Tên Xuyên Phá — tên +DMG% & +% máu tối đa mục tiêu
+# - Đinh Ba  (LV 30+): Lôi Triều Thịnh Nộ — tăng % sát thương & tỉ lệ giáng sét cộng sát thương
+#
+# CÔNG CỤ (5):
+# - Cúp      (LV 10+): Đào Nhanh — Haste I→III
+# - Rìu      (LV 20+): Chặt Cây & Phá Giáp — chặt cây hàng loạt + tăng % sát thương rìu
+# - Xẻng     (LV 15+): Địa Chấn Xúc Nhanh — Haste II→III + Tốc Độ I + x2 tỉ lệ rơi tiền block
+# - Cuốc     (LV 15+): Mùa Màng Bội Thu — thưởng thêm tiền khi thu hoạch cây chín + hồi độ đói
+# - Cần Câu  (LV 20+): Phúc Lộc Ngư Ông — May Mắn I→II + thưởng thêm tiền mỗi lần câu trúng
+#
+# BỊ ĐỘNG (3):
+# - Đào Block Nhận Tiền (LV 10+), Thợ Săn Tiền Thưởng (LV 30+), Bền Bỉ Thợ Mỏ (LV 50+)
+# ============================================================
+
+options:
+    prefix: &6[Kỹ Năng]&r
+    gui-title: &6&l✦ KỸ NĂNG VŨ KHÍ & CÔNG CỤ ✦
+    # Hồi chiêu sau khi hết thời gian buff (giây)
+    cd-sword: 45
+    cd-mace: 50
+    cd-spear: 45
+    cd-bow: 50
+    cd-trident: 55
+    cd-mine: 90
+    cd-tree: 90
+    cd-shovel: 75
+    cd-hoe: 75
+    cd-rod: 90
+
+# ============================================================
+# HELPER CẤP BẬC, COOLDOWN & TRẠNG THÁI
+# ============================================================
+function lvSkillTier(p: player) :: number:
+    set {_lv} to lvGet({_p})
+    return floor(min(1000, max(0, {_lv})) / 10)
+
+function lvSkillCooldownLeft(p: player, key: text) :: number:
+    set {_until} to {lvskill::cd::%uuid of {_p}%::%{_key}%} ? 0
+    return max(0, round({_until} - (unix timestamp of now)))
+
+function lvSkillActiveLeft(p: player, key: text) :: number:
+    set {_until} to {lvskill::active::%uuid of {_p}%::%{_key}%} ? 0
+    return max(0, round({_until} - (unix timestamp of now)))
+
+function lvSkillIsActive(p: player, key: text) :: boolean:
+    if (unix timestamp of now) <= ({lvskill::active::%uuid of {_p}%::%{_key}%} ? 0):
+        return true
+    return false
+
+function lvSkillNotifyThrottle(p: player, msg: text, secs: number):
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    if {_now} < ({lvskill::msg-cd::%{_u}%} ? 0):
+        stop
+    set {lvskill::msg-cd::%{_u}%} to {_now} + {_secs}
+    send action bar {_msg} to {_p}
+
+function lvSkillCanTrigger(p: player, key: text, label: text, reqLv: number, silentOnCd: boolean) :: boolean:
+    if lvGet({_p}) < {_reqLv}:
+        lvSkillNotifyThrottle({_p}, "&cCần &eLV %{_reqLv}% &cđể mở &f%{_label}%&c!", 1.5)
+        if {_silentOnCd} is false:
+            send "{@prefix} &cCần đạt &eLV %{_reqLv}% &cđể mở khóa kỹ năng &e%{_label}%&c!" to {_p}
+        return false
+    set {_active} to lvSkillActiveLeft({_p}, {_key})
+    if {_active} > 0:
+        if {_silentOnCd} is true:
+            lvSkillNotifyThrottle({_p}, "&a%{_label}% &7đang bật: &e%{_active}%s", 1.2)
+        else:
+            send action bar "&a%{_label}% đang bật: &e%{_active}%s" to {_p}
+        return false
+    set {_cd} to lvSkillCooldownLeft({_p}, {_key})
+    if {_cd} > 0:
+        if {_silentOnCd} is true:
+            lvSkillNotifyThrottle({_p}, "&c%{_label}% &7hồi chiêu: &e%{_cd}%s", 1.2)
+        else:
+            send action bar "&c%{_label}% đang hồi chiêu: &e%{_cd}%s" to {_p}
+        return false
+    return true
+
+function lvSkillStatusText(p: player, key: text, reqLv: number) :: text:
+    if lvGet({_p}) < {_reqLv}:
+        return "&8Chưa mở (LV %{_reqLv}%+)"
+    set {_active} to lvSkillActiveLeft({_p}, {_key})
+    if {_active} > 0:
+        return "&bĐang bật: %{_active}%s"
+    set {_cd} to lvSkillCooldownLeft({_p}, {_key})
+    if {_cd} > 0:
+        return "&cHồi chiêu: %{_cd}%s"
+    return "&aSẵn sàng!"
+
+function lvSkillIsHostile(e: entity) :: boolean:
+    if {_e} is a monster or a slime or a magma cube or a ghast or a phantom or a shulker or a hoglin:
+        return true
+    set {_et} to "%type of {_e}%" in lower case
+    if {_et} contains "blaze" or "witch" or "ender dragon" or "wither" or "warden" or "breeze" or "piglin" or "drowned" or "guardian" or "ravager" or "vex" or "vindicator" or "evoker" or "pillager":
+        return true
+    return false
+
+function lvSkillIsInteractBlock(b: block) :: boolean:
+    if {_b} is not set:
+        return false
+    set {_t} to "%type of {_b}%" in lower case
+    if {_t} contains "chest" or "barrel" or "shulker" or "furnace" or "smoker" or "anvil" or "crafting table" or "enchanting" or "brewing" or "hopper" or "dispenser" or "dropper" or "beacon" or "bell" or "jukebox" or "lectern" or "crafter" or "cauldron" or "lodestone" or "respawn" or "vault" or "trial spawner":
+        return true
+    if {_t} contains "door" or "gate" or "button" or "lever" or "bed" or "repeater" or "comparator" or "note block" or "sign" or "grindstone" or "stonecutter" or "loom" or "cartography" or "smithing" or "composter" or "bee":
+        return true
+    return false
+
+function lvSkillIsMatureCrop(b: block) :: boolean:
+    if {_b} is wheat or carrots or potatoes:
+        if "%block data of {_b}%" contains "age=7":
+            return true
+        return false
+    if {_b} is beetroots or nether wart or sweet berry bush:
+        if "%block data of {_b}%" contains "age=3":
+            return true
+        return false
+    if {_b} is cocoa:
+        if "%block data of {_b}%" contains "age=2":
+            return true
+        return false
+    if {_b} is melon or pumpkin:
+        return true
+    return false
+
+# ============================================================
+# CÔNG THỨC CHỈ SỐ THEO BẬC (TIER 0..100, MỖI 10 LV = +1 BẬC)
+# ============================================================
+# Kiếm: Trảm Huyết Tối Đa
+function lvSkillSwordDur(tier: number) :: number:
+    return min(25, round(10 + ({_tier} * 0.15)))
+function lvSkillSwordMaxHpPct(tier: number) :: number:
+    return round((3 + ({_tier} * 0.09)) * 10) / 10
+function lvSkillSwordCapMob(tier: number) :: number:
+    return 15 + floor({_tier} * 0.45)
+
+# Chùy: Cuồng Nộ Trọng Kích
+function lvSkillMaceDur(tier: number) :: number:
+    return min(25, round(10 + ({_tier} * 0.15)))
+function lvSkillMaceDmgPct(tier: number) :: number:
+    return 25 + floor({_tier} * 0.6)
+function lvSkillMaceFallPct(tier: number) :: number:
+    return 15 + floor({_tier} * 0.25)
+function lvSkillMaceShockDmg(tier: number) :: number:
+    return 4 + floor({_tier} * 0.1)
+
+# Giáo: Xung Kích Thần Thương
+function lvSkillSpearDur(tier: number) :: number:
+    return min(20, round(8 + ({_tier} * 0.12)))
+function lvSkillSpearDmgPct(tier: number) :: number:
+    return 20 + floor({_tier} * 0.45)
+function lvSkillSpearSpeedDur(tier: number) :: number:
+    return min(6, 3 + floor({_tier} / 34))
+
+# Cung/Nỏ: Mưa Tên Xuyên Phá
+function lvSkillBowDur(tier: number) :: number:
+    return min(25, round(10 + ({_tier} * 0.15)))
+function lvSkillBowDmgPct(tier: number) :: number:
+    return 20 + floor({_tier} * 0.45)
+function lvSkillBowMaxHpPct(tier: number) :: number:
+    return round((2 + ({_tier} * 0.04)) * 10) / 10
+
+# Đinh Ba: Lôi Triều Thịnh Nộ
+function lvSkillTridentDur(tier: number) :: number:
+    return min(25, round(10 + ({_tier} * 0.15)))
+function lvSkillTridentDmgPct(tier: number) :: number:
+    return 20 + floor({_tier} * 0.45)
+function lvSkillTridentBoltChance(tier: number) :: number:
+    return min(60, 25 + floor({_tier} * 0.35))
+function lvSkillTridentBoltDmg(tier: number) :: number:
+    return 4 + floor({_tier} * 0.1)
+
+# Cúp: Đào Nhanh
+function lvSkillMineDur(tier: number) :: number:
+    return min(120, round(15 + (max(0, {_tier} - 1) * 105 / 99)))
+function lvSkillMineHaste(tier: number) :: number:
+    if {_tier} >= 70:
+        return 3
+    if {_tier} >= 30:
+        return 2
+    return 1
+
+# Rìu: Chặt Cây & Phá Giáp
+function lvSkillTreeDur(tier: number) :: number:
+    return min(120, round(15 + (max(0, {_tier} - 2) * 105 / 98)))
+function lvSkillTreeMaxLogs(tier: number) :: number:
+    return 4 + floor({_tier} * 0.20)
+function lvSkillAxeDmgPct(tier: number) :: number:
+    return 15 + floor({_tier} * 0.30)
+
+# Xẻng: Địa Chấn Xúc Nhanh
+function lvSkillShovelDur(tier: number) :: number:
+    return min(90, round(15 + ({_tier} * 0.75)))
+function lvSkillShovelHaste(tier: number) :: number:
+    if {_tier} >= 50:
+        return 3
+    return 2
+
+# Cuốc: Mùa Màng Bội Thu
+function lvSkillHoeDur(tier: number) :: number:
+    return min(90, round(15 + ({_tier} * 0.75)))
+function lvSkillHoeBonusMoney(tier: number) :: number:
+    return 10 + floor({_tier} * 0.35)
+
+# Cần Câu: Phúc Lộc Ngư Ông
+function lvSkillRodDur(tier: number) :: number:
+    return min(120, round(30 + ({_tier} * 0.90)))
+function lvSkillRodLuckAmp(tier: number) :: number:
+    if {_tier} >= 50:
+        return 2
+    return 1
+function lvSkillRodBonusMoney(tier: number) :: number:
+    return 15 + floor({_tier} * 0.75)
+
+# Bị động
+function lvSkillBlockCashChance(tier: number) :: number:
+    return 5 + ({_tier} * 0.25)
+function lvSkillBlockCashAmt(tier: number) :: number:
+    return 5 + floor({_tier} * 0.45)
+function lvSkillMobBonusAmt(tier: number) :: number:
+    return 10 + floor({_tier} * 0.9)
+function lvSkillUnbreakChance(tier: number) :: number:
+    return floor({_tier} * 0.25)
+
+# ============================================================
+# KÍCH HOẠT KỸ NĂNG VŨ KHÍ (5)
+# ============================================================
+function lvSkillActivateSword(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "sword", "Trảm Huyết Tối Đa", 15, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillSwordDur({_tier})
+    set {_pct} to lvSkillSwordMaxHpPct({_tier})
+    set {_cap} to lvSkillSwordCapMob({_tier})
+    set {lvskill::active::%{_u}%::sword} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::sword} to {_now} + {_dur} + {@cd-sword}
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:sweep_attack ~ ~1.1 ~ 1.4 0.3 1.4 0.05 8"
+    play sound "entity.player.attack.sweep" with volume 1.0 and pitch 0.9 at location of {_p}
+    # Sóng chém AoE ngay khi kích hoạt (chỉ đánh quái, không đánh người/dân làng/pet)
+    set {_hitCount} to 0
+    set {lvskill::aoe::%{_u}%} to true
+    loop all entities in radius 3.8 around location of {_p}:
+        if loop-entity is not {_p}:
+            if lvSkillIsHostile(loop-entity) is true:
+                if text data tag "survival_events:hw_minion" of loop-entity is not set:
+                    set {_mhp} to max health of loop-entity
+                    set {_dmg} to min({_cap}, max(2, {_mhp} * ({_pct} / 100)))
+                    damage loop-entity by {_dmg}
+                    add 1 to {_hitCount}
+    delete {lvskill::aoe::%{_u}%}
+    set {_extra} to ""
+    if {_hitCount} > 0:
+        set {_extra} to " &7(Trúng &c%{_hitCount}% &7quái!)"
+    send "{@prefix} &c&lTRẢM HUYẾT TỐI ĐA &e(+%{_pct}%%% HP tối đa/đòn • tối đa %{_cap}% • %{_dur}%s)&a!%{_extra}% &8(Hồi chiêu {@cd-sword}s)" to {_p}
+
+function lvSkillActivateMace(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "mace", "Cuồng Nộ Trọng Kích", 25, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillMaceDur({_tier})
+    set {_dmgPct} to lvSkillMaceDmgPct({_tier})
+    set {_fallPct} to lvSkillMaceFallPct({_tier})
+    set {lvskill::active::%{_u}%::mace} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::mace} to {_now} + {_dur} + {@cd-mace}
+    # Nếu đang đứng trên mặt đất, bật nhảy nhẹ lên cao để dễ rơi đập chùy!
+    if block below {_p} is not air:
+        if block below {_p} is not cave air:
+            if block below {_p} is not void air:
+                push {_p} upwards at speed 0.56
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:explosion ~ ~0.4 ~ 0.6 0.2 0.6 0.05 4"
+    play sound "item.mace.smash_ground_heavy" with volume 0.9 and pitch 1.15 at location of {_p}
+    send "{@prefix} &5&lCUỒNG NỘ TRỌNG KÍCH &e(+%{_dmgPct}%%% DMG chùy • +%{_fallPct}%%% khi rơi • %{_dur}%s)&a! &8(Hồi chiêu {@cd-mace}s)" to {_p}
+
+function lvSkillActivateSpear(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "spear", "Xung Kích Thần Thương", 20, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillSpearDur({_tier})
+    set {_dmgPct} to lvSkillSpearDmgPct({_tier})
+    set {_spdDur} to lvSkillSpearSpeedDur({_tier})
+    set {lvskill::active::%{_u}%::spear} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::spear} to {_now} + {_dur} + {@cd-spear}
+    set {_ts} to ("%{_spdDur}% seconds" parsed as timespan)
+    apply speed 2 to {_p} for {_ts}
+    if vehicle of {_p} is not set:
+        push {_p} (direction of {_p}) at speed 0.85
+        push {_p} upwards at speed 0.14
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:cloud ~ ~0.8 ~ 0.5 0.3 0.5 0.08 12"
+    play sound "entity.player.attack.knockback" with volume 0.9 and pitch 1.3 at location of {_p}
+    send "{@prefix} &e&lXUNG KÍCH THẦN THƯƠNG &a(+%{_dmgPct}%%% DMG giáo • +15%% chạy/cưỡi • Speed II %{_spdDur}%s • %{_dur}%s)&a! &8(Hồi chiêu {@cd-spear}s)" to {_p}
+
+function lvSkillActivateBow(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "bow", "Mưa Tên Xuyên Phá", 25, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillBowDur({_tier})
+    set {_dmgPct} to lvSkillBowDmgPct({_tier})
+    set {_hpPct} to lvSkillBowMaxHpPct({_tier})
+    set {lvskill::active::%{_u}%::bow} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::bow} to {_now} + {_dur} + {@cd-bow}
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:crit ~ ~1.2 ~ 0.6 0.4 0.6 0.1 14"
+    play sound "item.crossbow.loading_end" with volume 0.9 and pitch 1.3 to {_p}
+    send "{@prefix} &6&lMƯA TÊN XUYÊN PHÁ &e(+%{_dmgPct}%%% DMG tên • +%{_hpPct}%%% HP tối đa • %{_dur}%s)&a! &8(Hồi chiêu {@cd-bow}s)" to {_p}
+
+function lvSkillActivateTrident(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "trident", "Lôi Triều Thịnh Nộ", 30, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillTridentDur({_tier})
+    set {_dmgPct} to lvSkillTridentDmgPct({_tier})
+    set {_chance} to lvSkillTridentBoltChance({_tier})
+    set {_boltDmg} to lvSkillTridentBoltDmg({_tier})
+    set {lvskill::active::%{_u}%::trident} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::trident} to {_now} + {_dur} + {@cd-trident}
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:electric_spark ~ ~1.1 ~ 0.8 0.5 0.8 0.15 18"
+    play sound "item.trident.thunder" with volume 0.65 and pitch 1.3 at location of {_p}
+    send "{@prefix} &b&lLÔI TRIỀU THỊNH NỘ &e(+%{_dmgPct}%%% DMG • %{_chance}%%% giáng sét +%{_boltDmg}% • %{_dur}%s)&a! &8(Hồi chiêu {@cd-trident}s)" to {_p}
+
+# ============================================================
+# KÍCH HOẠT KỸ NĂNG CÔNG CỤ (5)
+# ============================================================
+function lvSkillActivateMine(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "mine", "Đào Nhanh", 10, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillMineDur({_tier})
+    set {_amp} to lvSkillMineHaste({_tier})
+    set {lvskill::active::%{_u}%::mine} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::mine} to {_now} + {_dur} + {@cd-mine}
+    set {_ts} to ("%{_dur}% seconds" parsed as timespan)
+    if {_amp} is 3:
+        apply haste 3 to {_p} for {_ts}
+    else if {_amp} is 2:
+        apply haste 2 to {_p} for {_ts}
+    else:
+        apply haste 1 to {_p} for {_ts}
+    play sound "entity.player.levelup" with volume 0.7 and pitch 1.5 to {_p}
+    send "{@prefix} &e&lĐÀO NHANH &a(Haste %{_amp}% • %{_dur}%s)&a! &8(Hồi chiêu {@cd-mine}s sau khi kết thúc)" to {_p}
+
+function lvSkillActivateTree(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "tree", "Chặt Cây & Phá Giáp", 20, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillTreeDur({_tier})
+    set {_maxLogs} to lvSkillTreeMaxLogs({_tier})
+    set {_axePct} to lvSkillAxeDmgPct({_tier})
+    set {lvskill::active::%{_u}%::tree} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::tree} to {_now} + {_dur} + {@cd-tree}
+    play sound "item.axe.strip" with volume 0.9 and pitch 1.2 to {_p}
+    send "{@prefix} &a&lCHẶT CÂY & PHÁ GIÁP &e(tối đa %{_maxLogs}% gỗ/cây • +%{_axePct}%%% DMG rìu • %{_dur}%s)&a! &8(Hồi chiêu {@cd-tree}s)" to {_p}
+
+function lvSkillActivateShovel(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "shovel", "Địa Chấn Xúc Nhanh", 15, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillShovelDur({_tier})
+    set {_amp} to lvSkillShovelHaste({_tier})
+    set {lvskill::active::%{_u}%::shovel} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::shovel} to {_now} + {_dur} + {@cd-shovel}
+    set {_ts} to ("%{_dur}% seconds" parsed as timespan)
+    if {_amp} is 3:
+        apply haste 3 to {_p} for {_ts}
+    else:
+        apply haste 2 to {_p} for {_ts}
+    apply speed 1 to {_p} for {_ts}
+    play sound "item.shovel.flatten" with volume 0.9 and pitch 1.2 to {_p}
+    send "{@prefix} &6&lĐỊA CHẤN XÚC NHANH &e(Haste %{_amp}% • Speed I • x2 tỉ lệ rơi tiền • %{_dur}%s)&a! &8(Hồi chiêu {@cd-shovel}s)" to {_p}
+
+function lvSkillActivateHoe(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "hoe", "Mùa Màng Bội Thu", 15, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillHoeDur({_tier})
+    set {_bonus} to lvSkillHoeBonusMoney({_tier})
+    set {lvskill::active::%{_u}%::hoe} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::hoe} to {_now} + {_dur} + {@cd-hoe}
+    set food level of {_p} to min(10, (food level of {_p}) + 1.5)
+    set {_pn} to name of {_p}
+    execute console command "minecraft:execute at %{_pn}% run particle minecraft:happy_villager ~ ~1.0 ~ 0.8 0.4 0.8 0.05 12"
+    play sound "item.bone_meal.use" with volume 0.9 and pitch 1.2 to {_p}
+    send "{@prefix} &2&lMÙA MÀNG BỘI THU &a(+%{_bonus}%$/cây chín • hồi độ đói • %{_dur}%s)&a! &8(Hồi chiêu {@cd-hoe}s)" to {_p}
+
+function lvSkillActivateRod(p: player, silentOnCd: boolean):
+    if lvSkillCanTrigger({_p}, "rod", "Phúc Lộc Ngư Ông", 20, {_silentOnCd}) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {_tier} to lvSkillTier({_p})
+    set {_dur} to lvSkillRodDur({_tier})
+    set {_luck} to lvSkillRodLuckAmp({_tier})
+    set {_bonus} to lvSkillRodBonusMoney({_tier})
+    set {lvskill::active::%{_u}%::rod} to {_now} + {_dur}
+    set {lvskill::cd::%{_u}%::rod} to {_now} + {_dur} + {@cd-rod}
+    set {_ts} to ("%{_dur}% seconds" parsed as timespan)
+    if {_luck} is 2:
+        apply ambient potion effect of luck of tier 2 for {_ts} to {_p}
+    else:
+        apply ambient potion effect of luck of tier 1 for {_ts} to {_p}
+    play sound "entity.fishing_bobber.splash" with volume 0.8 and pitch 1.3 to {_p}
+    send "{@prefix} &3&lPHÚC LỘC NGƯ ÔNG &a(May Mắn %{_luck}% • +%{_bonus}%$/cá • %{_dur}%s)&a! &8(Hồi chiêu {@cd-rod}s)" to {_p}
+
+# ============================================================
+# KÍCH HOẠT BẰNG CHUỘT PHẢI
+# - Vũ khí cận chiến (kiếm, chùy, giáo) & công cụ (cúp, rìu, xẻng, cuốc): CHUỘT PHẢI trực tiếp!
+# - Tự bỏ qua khi click entity / rương / cửa / block tương tác / bóc vỏ gỗ / xới đất / làm đường
+# - Cung / Nỏ / Đinh Ba / Cần Câu: Shift + Chuột phải (tránh mất hồi chiêu khi bắn/quăng/câu)
+# ============================================================
+on right click:
+    if player's gamemode is not survival:
+        stop
+    if event-entity is set:
+        stop
+    if player's tool is air:
+        stop
+    set {_u} to uuid of player
+    set {_now} to unix timestamp of now
+    if ({lvskill::rc-debounce::%{_u}%} ? 0) > {_now}:
+        stop
+    set {_b} to event-block
+    if {_b} is set:
+        if lvSkillIsInteractBlock({_b}) is true:
+            stop
+    set {_t} to "%type of player's tool%" in lower case
+    set {_bt} to ""
+    if {_b} is set:
+        set {_bt} to "%type of {_b}%" in lower case
+
+    # 1) Công cụ cần kiểm tra trước ("pickaxe" chứa "axe", "crossbow" chứa "bow")
+    if {_t} contains "pickaxe":
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateMine(player, true)
+    else if {_t} contains "axe":
+        if player is not sneaking:
+            if {_bt} contains "log" or "wood" or "stem" or "hyphae" or "bamboo block" or "copper":
+                stop
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateTree(player, true)
+    else if {_t} contains "shovel":
+        if player is not sneaking:
+            if {_bt} contains "grass block" or "dirt" or "podzol" or "mycelium" or "campfire":
+                stop
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateShovel(player, true)
+    else if {_t} contains "hoe":
+        if player is not sneaking:
+            if {_bt} contains "grass block" or "dirt" or "farmland" or "mud" or "moss":
+                stop
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateHoe(player, true)
+    else if {_t} contains "sword":
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateSword(player, true)
+    else if {_t} contains "mace":
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateMace(player, true)
+    else if {_t} contains "spear":
+        set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+        lvSkillActivateSpear(player, true)
+    else if {_t} contains "crossbow" or "bow":
+        if player is sneaking:
+            set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+            lvSkillActivateBow(player, true)
+    else if {_t} contains "trident":
+        if player is sneaking:
+            set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+            lvSkillActivateTrident(player, true)
+    else if {_t} contains "fishing rod":
+        if player is sneaking:
+            set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
+            lvSkillActivateRod(player, true)
+
+# ============================================================
+# ĐÁNH DẤU ĐẠN CUNG / NỎ / ĐINH BA KHI BẮN HOẶC NÉM
+# ============================================================
+on shoot:
+    if shooter is not a player:
+        stop
+    if gamemode of shooter is not survival:
+        stop
+    set {_pt} to "%type of event-projectile%" in lower case
+    set {_tier} to lvSkillTier(shooter)
+    if {_pt} contains "trident":
+        if lvSkillIsActive(shooter, "trident") is true:
+            set persistent data tag "survival_events:lvskill_trident_tier" of event-projectile to "%{_tier}%"
+    else if {_pt} contains "arrow" or "firework":
+        if lvSkillIsActive(shooter, "bow") is true:
+            set persistent data tag "survival_events:lvskill_arrow_tier" of event-projectile to "%{_tier}%"
+
+# ============================================================
+# HIỆU ỨNG SÁT THƯƠNG CỦA CÁC KỸ NĂNG VŨ KHÍ
+# ============================================================
+on damage with priority high:
+    if event is cancelled:
+        stop
+    if victim is not a living entity:
+        stop
+    set {_now} to unix timestamp of now
+
+    # 1) Tên / pháo hoa từ Cung/Nỏ hoặc Đinh Ba ném
+    if attacker is a projectile:
+        set {_arrowTierTxt} to text data tag "survival_events:lvskill_arrow_tier" of attacker
+        if {_arrowTierTxt} is set:
+            set {_aTier} to ({_arrowTierTxt} parsed as number) ? 0
+            set {_mult} to 1 + (lvSkillBowDmgPct({_aTier}) / 100)
+            set damage to damage * {_mult}
+            set {_hpBonus} to (max health of victim) * (lvSkillBowMaxHpPct({_aTier}) / 100)
+            if victim is a player:
+                set {_hpBonus} to min(8, {_hpBonus})
+            else:
+                set {_hpBonus} to min(30, {_hpBonus})
+            add {_hpBonus} to damage
+            stop
+        set {_triTierTxt} to text data tag "survival_events:lvskill_trident_tier" of attacker
+        if {_triTierTxt} is set:
+            set {_tTier} to ({_triTierTxt} parsed as number) ? 0
+            set damage to damage * (1 + (lvSkillTridentDmgPct({_tTier}) / 100))
+            if victim is not a player:
+                set {_tCh} to lvSkillTridentBoltChance({_tTier})
+                chance of {_tCh}%:
+                    add lvSkillTridentBoltDmg({_tTier}) to damage
+                    strike lightning effect at location of victim
+            stop
+        stop
+
+    # 2) Đòn cận chiến từ người chơi
+    if attacker is not a player:
+        stop
+    if gamemode of attacker is not survival:
+        stop
+    set {_au} to uuid of attacker
+    if {lvskill::aoe::%{_au}%} is true:
+        stop
+    if victim is attacker:
+        stop
+    set {_wt} to "%type of attacker's tool%" in lower case
+    set {_tier} to lvSkillTier(attacker)
+
+    # Kiếm — Trảm Huyết Tối Đa (chém theo % máu tối đa mục tiêu, cd nội tại 0.8s)
+    if {_wt} contains "sword":
+        if lvSkillIsActive(attacker, "sword") is true:
+            if {_now} >= ({lvskill::icd-sword::%{_au}%} ? 0):
+                set {lvskill::icd-sword::%{_au}%} to {_now} + 0.8
+                set {_pct} to lvSkillSwordMaxHpPct({_tier})
+                set {_bonus} to (max health of victim) * ({_pct} / 100)
+                if victim is a player:
+                    set {_bonus} to min(12, {_bonus})
+                else:
+                    set {_bonus} to min(lvSkillSwordCapMob({_tier}), {_bonus})
+                add {_bonus} to damage
+                set {_vn} to round({_bonus} * 10) / 10
+                send action bar "&c&l✦ Trảm Huyết! &e+%{_vn}% DMG &7(%{_pct}%%% HP tối đa)" to attacker
+                play sound "entity.player.attack.sweep" with volume 0.7 and pitch 1.2 at location of victim
+        stop
+
+    # Chùy — Cuồng Nộ Trọng Kích (tăng % sát thương chùy + rơi đập sóng xung kích)
+    if {_wt} contains "mace":
+        if lvSkillIsActive(attacker, "mace") is true:
+            set {_mMult} to 1 + (lvSkillMaceDmgPct({_tier}) / 100)
+            set damage to damage * {_mMult}
+            if fall distance of attacker >= 1.5:
+                set {_fMult} to 1 + (lvSkillMaceFallPct({_tier}) / 100)
+                set damage to damage * {_fMult}
+                if {_now} >= ({lvskill::icd-mace::%{_au}%} ? 0):
+                    set {lvskill::icd-mace::%{_au}%} to {_now} + 1.8
+                    set {_shockDmg} to lvSkillMaceShockDmg({_tier})
+                    set {lvskill::aoe::%{_au}%} to true
+                    loop all entities in radius 3.5 around location of victim:
+                        if loop-entity is not attacker:
+                            if loop-entity is not victim:
+                                if lvSkillIsHostile(loop-entity) is true:
+                                    damage loop-entity by {_shockDmg}
+                                    set {_dir} to vector between location of victim and location of loop-entity
+                                    push loop-entity {_dir} at speed 0.55
+                                    push loop-entity upwards at speed 0.28
+                    delete {lvskill::aoe::%{_au}%}
+                    strike lightning effect at location of victim
+                    play sound "item.mace.smash_ground_heavy" with volume 0.9 and pitch 0.9 at location of victim
+                    send action bar "&5&l✦ Trọng Kích Rơi Đập! &eSóng xung kích +%{_shockDmg}% DMG" to attacker
+        stop
+
+    # Giáo — Xung Kích Thần Thương
+    if {_wt} contains "spear":
+        if lvSkillIsActive(attacker, "spear") is true:
+            set {_sMult} to 1 + (lvSkillSpearDmgPct({_tier}) / 100)
+            if vehicle of attacker is set:
+                add 0.15 to {_sMult}
+            else if attacker is sprinting:
+                add 0.15 to {_sMult}
+            set damage to damage * {_sMult}
+        stop
+
+    # Đinh Ba — cận chiến
+    if {_wt} contains "trident":
+        if lvSkillIsActive(attacker, "trident") is true:
+            set damage to damage * (1 + (lvSkillTridentDmgPct({_tier}) / 100))
+            if victim is not a player:
+                if {_now} >= ({lvskill::icd-trident::%{_au}%} ? 0):
+                    set {_tCh} to lvSkillTridentBoltChance({_tier})
+                    chance of {_tCh}%:
+                        set {lvskill::icd-trident::%{_au}%} to {_now} + 1.5
+                        add lvSkillTridentBoltDmg({_tier}) to damage
+                        strike lightning effect at location of victim
+        stop
+
+    # Rìu — tăng sát thương khi kỹ năng Chặt Cây & Phá Giáp đang bật
+    if {_wt} contains "pickaxe":
+        stop
+    if {_wt} contains "axe":
+        if lvSkillIsActive(attacker, "tree") is true:
+            set damage to damage * (1 + (lvSkillAxeDmgPct({_tier}) / 100))
+
+# ============================================================
+# CHẶT CÂY HÀNG LOẠT, THU HOẠCH CUỐC, BỀN BỈ & TIỀN ĐÀO BLOCK
+# ============================================================
+function lvSkillChopTree(p: player, origin: block, maxLogs: number):
+    set {_uuid} to uuid of {_p}
+    if {lvskill::chopping::%{_uuid}%} is true:
+        stop
+    set {lvskill::chopping::%{_uuid}%} to true
+    set {_hasLeaf} to false
+    loop all blocks in radius 3 around location of {_origin}:
+        if "%type of loop-block%" in lower case contains "leaves":
+            set {_hasLeaf} to true
+            stop loop
+    if {_hasLeaf} is false:
+        loop all blocks in radius 4 around location 4 above location of {_origin}:
+            if "%type of loop-block%" in lower case contains "leaves":
+                set {_hasLeaf} to true
+                stop loop
+    if {_hasLeaf} is false:
+        delete {lvskill::chopping::%{_uuid}%}
+        stop
+    set {_logType} to type of {_origin}
+    set {_queue::*} to location of {_origin}
+    set {_visited::%location of {_origin}%} to true
+    set {_cut} to 0
+    while size of {_queue::*} > 0:
+        if {_cut} >= {_maxLogs}:
+            stop loop
+        set {_curLoc} to first element of {_queue::*}
+        remove {_curLoc} from {_queue::*}
+        set {_curB} to block at {_curLoc}
+        if type of {_curB} is not {_logType}:
+            continue
+        if {_curLoc} is not location of {_origin}:
+            break {_curB} naturally using {_p}'s tool
+            add 1 to {_cut}
+        loop all blocks in radius 1.8 around {_curLoc}:
+            set {_nl} to location of loop-block
+            if {_visited::%{_nl}%} is not true:
+                if type of loop-block is {_logType}:
+                    set {_visited::%{_nl}%} to true
+                    add {_nl} to {_queue::*}
+    delete {lvskill::chopping::%{_uuid}%}
+
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    set {_uuid} to uuid of player
+    set {_lv} to lvGet(player)
+    if {_lv} < 10:
+        stop
+    set {_tier} to lvSkillTier(player)
+    set {_loc} to location of event-block
+    set {_tName} to "%type of player's tool%" in lower case
+
+    # 1) Chặt cây nhanh khi đang kích hoạt
+    if lvSkillIsActive(player, "tree") is true:
+        set {_bt} to "%type of event-block%" in lower case
+        if {_bt} contains "log":
+            if {_tName} does not contain "pickaxe":
+                if {_tName} contains "axe":
+                    lvSkillChopTree(player, event-block, lvSkillTreeMaxLogs({_tier}))
+
+    # 2) Mùa màng bội thu khi cầm cuốc thu hoạch cây chín
+    if lvSkillIsActive(player, "hoe") is true:
+        if {_tName} contains "hoe":
+            if lvSkillIsMatureCrop(event-block) is true:
+                set {_hoeBonus} to lvSkillHoeBonusMoney({_tier})
+                emGiveMoney(player, {_hoeBonus}, "lvskill_hoe")
+                send action bar "&2[Mùa Màng] &a+%emFormatMoney({_hoeBonus})%$" to player
+
+    # 3) Bền bỉ thợ mỏ (LV 50+): tỉ lệ hồi lại 1 độ bền công cụ
+    if {_lv} >= 50:
+        if {_tName} contains "pickaxe" or "axe" or "shovel" or "hoe":
+            if damage value of player's tool > 0:
+                set {_ubChance} to lvSkillUnbreakChance({_tier})
+                chance of {_ubChance}%:
+                    set damage value of player's tool to max(0, (damage value of player's tool) - 1)
+
+    # 4) Đào block tự nhiên nhận thêm tiền (LV 10+, chặn block đặt tay; Xẻng kích hoạt x2 tỉ lệ)
+    if {em::placed::%{_loc}%} is true:
+        stop
+    set {_cashChance} to lvSkillBlockCashChance({_tier})
+    if lvSkillIsActive(player, "shovel") is true:
+        if {_tName} contains "shovel":
+            set {_cashChance} to min(85, {_cashChance} * 2)
+    chance of {_cashChance}%:
+        set {_amt} to lvSkillBlockCashAmt({_tier})
+        set {_btName} to "%type of event-block%" in lower case
+        if {_btName} contains "ore" or "ancient debris":
+            set {_amt} to {_amt} * 2
+        emGiveMoney(player, {_amt}, "lvskill_block")
+        send action bar "&a[Kỹ Năng] &e+%emFormatMoney({_amt})%$" to player
+
+# Thưởng tiền khi câu cá lúc Phúc Lộc Ngư Ông đang bật
+on fish catch with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if lvSkillIsActive(player, "rod") is true:
+        set {_bonus} to lvSkillRodBonusMoney(lvSkillTier(player))
+        emGiveMoney(player, {_bonus}, "lvskill_rod")
+        send action bar "&3[Ngư Ông] &a+%emFormatMoney({_bonus})%$" to player
+
+# Thợ săn tiền thưởng (LV 30+): hạ quái tự nhiên nhận thêm tiền
+on death with priority monitor:
+    if victim is not a monster:
+        stop
+    if text data tag "survival_events:spawner" of victim is set:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    if gamemode of {_killer} is not survival:
+        stop
+    set {_lv} to lvGet({_killer})
+    if {_lv} < 30:
+        stop
+    set {_bonus} to lvSkillMobBonusAmt(lvSkillTier({_killer}))
+    emGiveMoney({_killer}, {_bonus}, "lvskill_mob")
+
+# ============================================================
+# GIAO DIỆN /kynang (5 HÀNG — 10 KỸ NĂNG CHỦ ĐỘNG + 3 BỊ ĐỘNG)
+# ============================================================
+function openLvSkillGUI(p: player):
+    set {_gui} to chest inventory with 5 rows named "{@gui-title}"
+    loop integers from 0 to 44:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_lv} to lvGet({_p})
+    set {_tier} to lvSkillTier({_p})
+    set slot 4 of {_gui} to 1 of nether star named "&e&lCấp Độ: &aLV %{_lv}% &8(Bậc %{_tier}%/100)" with lore "&7Mỗi &e10 LV &7kỹ năng mạnh thêm 1 bậc", "&7Đạt tối đa tại &6LV 1000&7!" and "&8• Hàng 2: Vũ khí • Hàng 3: Công cụ • Hàng 4: Bị động"
+
+    set {_stSword} to lvSkillStatusText({_p}, "sword", 15)
+    set {_stMace} to lvSkillStatusText({_p}, "mace", 25)
+    set {_stSpear} to lvSkillStatusText({_p}, "spear", 20)
+    set {_stBow} to lvSkillStatusText({_p}, "bow", 25)
+    set {_stTrident} to lvSkillStatusText({_p}, "trident", 30)
+    set {_stMine} to lvSkillStatusText({_p}, "mine", 10)
+    set {_stTree} to lvSkillStatusText({_p}, "tree", 20)
+    set {_stShovel} to lvSkillStatusText({_p}, "shovel", 15)
+    set {_stHoe} to lvSkillStatusText({_p}, "hoe", 15)
+    set {_stRod} to lvSkillStatusText({_p}, "rod", 20)
+
+    # --- HÀNG 2: 5 KỸ NĂNG VŨ KHÍ ---
+    set slot 11 of {_gui} to 1 of netherite sword named "&c&lKiếm: Trảm Huyết &7(LV 15+)" with lore "&7+%lvSkillSwordMaxHpPct({_tier})%%% HP tối đa &8(trần %lvSkillSwordCapMob({_tier})%/12 PvP) • AoE 3.8m", "&7%lvSkillSwordDur({_tier})%s &8| CD {@cd-sword}s | %{_stSword}%" and "&fChuột phải cầm Kiếm &8| Click để bật"
+
+    set slot 12 of {_gui} to 1 of mace named "&5&lChùy: Trọng Kích &7(LV 25+)" with lore "&7+%lvSkillMaceDmgPct({_tier})%%% DMG &8(+%lvSkillMaceFallPct({_tier})%%% rơi) • Sóng +%lvSkillMaceShockDmg({_tier})%", "&7%lvSkillMaceDur({_tier})%s &8| CD {@cd-mace}s | %{_stMace}%" and "&fChuột phải cầm Chùy &8| Click để bật"
+
+    set slot 13 of {_gui} to 1 of netherite spear named "&e&lGiáo: Xung Kích &7(LV 20+)" with lore "&7+%lvSkillSpearDmgPct({_tier})%%% DMG &8(+15%% chạy/cưỡi) • Speed II %lvSkillSpearSpeedDur({_tier})%s", "&7%lvSkillSpearDur({_tier})%s &8| CD {@cd-spear}s | %{_stSpear}%" and "&fChuột phải cầm Giáo &8| Click để bật"
+
+    set slot 14 of {_gui} to 1 of bow named "&6&lCung/Nỏ: Xuyên Phá &7(LV 25+)" with lore "&7+%lvSkillBowDmgPct({_tier})%%% DMG tên &7+ %lvSkillBowMaxHpPct({_tier})%%% HP &8(trần 30/8)", "&7%lvSkillBowDur({_tier})%s &8| CD {@cd-bow}s | %{_stBow}%" and "&fShift+Phải cầm Cung/Nỏ &8| Click để bật"
+
+    set slot 15 of {_gui} to 1 of trident named "&b&lĐinh Ba: Lôi Triều &7(LV 30+)" with lore "&7+%lvSkillTridentDmgPct({_tier})%%% DMG • %lvSkillTridentBoltChance({_tier})%%% sét (+%lvSkillTridentBoltDmg({_tier})%)", "&7%lvSkillTridentDur({_tier})%s &8| CD {@cd-trident}s | %{_stTrident}%" and "&fShift+Phải cầm Đinh Ba &8| Click để bật"
+
+    # --- HÀNG 3: 5 KỸ NĂNG CÔNG CỤ ---
+    set slot 20 of {_gui} to 1 of golden pickaxe named "&e&lCúp: Đào Nhanh &7(LV 10+)" with lore "&7Haste %lvSkillMineHaste({_tier})% trong &e%lvSkillMineDur({_tier})%s", "&7CD {@cd-mine}s &8| %{_stMine}%" and "&fChuột phải cầm Cúp &8| Click để bật"
+
+    set slot 21 of {_gui} to 1 of golden axe named "&a&lRìu: Chặt Cây &7(LV 20+)" with lore "&7Chặt %lvSkillTreeMaxLogs({_tier})% gỗ/cây • +%lvSkillAxeDmgPct({_tier})%%% DMG rìu", "&7%lvSkillTreeDur({_tier})%s &8| CD {@cd-tree}s | %{_stTree}%" and "&fChuột phải cầm Rìu &8| Click để bật"
+
+    set slot 22 of {_gui} to 1 of golden shovel named "&6&lXẻng: Địa Chấn &7(LV 15+)" with lore "&7Haste %lvSkillShovelHaste({_tier})% • Speed I • x2 tiền block", "&7%lvSkillShovelDur({_tier})%s &8| CD {@cd-shovel}s | %{_stShovel}%" and "&fChuột phải cầm Xẻng &8| Click để bật"
+
+    set slot 23 of {_gui} to 1 of golden hoe named "&2&lCuốc: Bội Thu &7(LV 15+)" with lore "&7+%lvSkillHoeBonusMoney({_tier})%$/cây chín • Hồi +3 đói", "&7%lvSkillHoeDur({_tier})%s &8| CD {@cd-hoe}s | %{_stHoe}%" and "&fChuột phải cầm Cuốc &8| Click để bật"
+
+    set slot 24 of {_gui} to 1 of fishing rod named "&3&lCần Câu: Ngư Ông &7(LV 20+)" with lore "&7May Mắn %lvSkillRodLuckAmp({_tier})% • +%lvSkillRodBonusMoney({_tier})%$/cá", "&7%lvSkillRodDur({_tier})%s &8| CD {@cd-rod}s | %{_stRod}%" and "&fShift+Phải cầm Cần Câu &8| Click để bật"
+
+    # --- HÀNG 4: 3 KỸ NĂNG BỊ ĐỘNG ---
+    set slot 29 of {_gui} to 1 of gold ingot named "&6&lĐào Block Nhận Tiền &7(LV 10+)" with lore "&7Tỉ lệ: &a%lvSkillBlockCashChance({_tier})%%% &8(chặn block đặt tay)" and "&7Thưởng: &e+%lvSkillBlockCashAmt({_tier})%$/lần &8(quặng x2)"
+    set slot 31 of {_gui} to 1 of iron sword named "&c&lThợ Săn Tiền Thưởng &7(LV 30+)" with lore "&7Hạ quái tự nhiên: &a+%lvSkillMobBonusAmt({_tier})%$/con"
+    set slot 33 of {_gui} to 1 of anvil named "&b&lBền Bỉ Thợ Mỏ &7(LV 50+)" with lore "&7Hồi 1 độ bền công cụ: &a%lvSkillUnbreakChance({_tier})%%%"
+
+    set slot 36 of {_gui} to 1 of arrow named "&e&l◀ Quay về /capdo"
+    set slot 40 of {_gui} to 1 of book named "&e&lCách Dùng Nhanh" with lore "&7• Cận chiến/công cụ: &fChuột phải", "&7• Cung/Nỏ/Đinh Ba/Cần Câu: &fShift+Phải" and "&8Chỉ dùng ở chế độ Sinh Tồn"
+    set slot 44 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            close inventory of player
+            lvSkillActivateSword(player, false)
+        else if {_s} is 12:
+            close inventory of player
+            lvSkillActivateMace(player, false)
+        else if {_s} is 13:
+            close inventory of player
+            lvSkillActivateSpear(player, false)
+        else if {_s} is 14:
+            close inventory of player
+            lvSkillActivateBow(player, false)
+        else if {_s} is 15:
+            close inventory of player
+            lvSkillActivateTrident(player, false)
+        else if {_s} is 20:
+            close inventory of player
+            lvSkillActivateMine(player, false)
+        else if {_s} is 21:
+            close inventory of player
+            lvSkillActivateTree(player, false)
+        else if {_s} is 22:
+            close inventory of player
+            lvSkillActivateShovel(player, false)
+        else if {_s} is 23:
+            close inventory of player
+            lvSkillActivateHoe(player, false)
+        else if {_s} is 24:
+            close inventory of player
+            lvSkillActivateRod(player, false)
+        else if {_s} is 36:
+            close inventory of player
+            wait 1 tick
+            openLevelGUI(player)
+        else if {_s} is 44:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+on quit:
+    set {_u} to uuid of player
+    delete {lvskill::chopping::%{_u}%}
+    delete {lvskill::aoe::%{_u}%}
+    delete {lvskill::rc-debounce::%{_u}%}
+    delete {lvskill::msg-cd::%{_u}%}
+    delete {lvskill::icd-sword::%{_u}%}
+    delete {lvskill::icd-mace::%{_u}%}
+    delete {lvskill::icd-trident::%{_u}%}
+
+on unload:
+    delete {lvskill::chopping::*}
+    delete {lvskill::aoe::*}
+    delete {lvskill::rc-debounce::*}
+    delete {lvskill::msg-cd::*}
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+command /kynang [<text>]:
+    aliases: /skill, /skills
+    executable by: players
+    trigger:
+        set {_a} to (arg-1 ? "") in lower case
+        if {_a} is "kiem" or "sword":
+            lvSkillActivateSword(player, false)
+            stop
+        if {_a} is "chuy" or "mace":
+            lvSkillActivateMace(player, false)
+            stop
+        if {_a} is "giao" or "spear":
+            lvSkillActivateSpear(player, false)
+            stop
+        if {_a} is "cung" or "no" or "bow" or "crossbow":
+            lvSkillActivateBow(player, false)
+            stop
+        if {_a} is "dinhba" or "trident":
+            lvSkillActivateTrident(player, false)
+            stop
+        if {_a} is "dao" or "cup" or "mine" or "pickaxe":
+            lvSkillActivateMine(player, false)
+            stop
+        if {_a} is "chat" or "riu" or "tree" or "axe":
+            lvSkillActivateTree(player, false)
+            stop
+        if {_a} is "xeng" or "shovel":
+            lvSkillActivateShovel(player, false)
+            stop
+        if {_a} is "cuoc" or "hoe":
+            lvSkillActivateHoe(player, false)
+            stop
+        if {_a} is "cauca" or "can" or "rod":
+            lvSkillActivateRod(player, false)
+            stop
+        openLvSkillGUI(player)

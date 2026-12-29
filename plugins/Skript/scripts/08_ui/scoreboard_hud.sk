@@ -1,0 +1,392 @@
+# ============================================================
+# BẢNG SCOREBOARD HUD & BOSSBAR MÙA/SỰ KIỆN (08_ui/scoreboard_hud.sk)
+# Theo mẫu HUD mới (NGUYEN STUDIO):
+# - BossBar trên cùng: Mùa #X (Tên Mùa Giải) | 4 Mùa • Ngày x/8 | ★ Sự kiện
+#   (màu thanh đổi theo mùa: Xuân xanh lá, Hạ vàng, Thu đỏ, Đông trắng)
+# - Sidebar: CÁ NHÂN (Cấp độ, Điểm tiềm năng, Tài sản, Bùa hộ mệnh)
+#   + TIẾN ĐỘ (Mốc mùa giải, Nhiệm vụ ngày)
+# - Chế độ thu gọn (/sb mode) hiển thị 4 dòng cho lúc farm/đánh boss
+# - Nhiệm vụ hằng ngày (reset theo {em::day}):
+#     • Đào 20 quặng tự nhiên (không Silk Touch)
+#     • Hạ 10 quái vật tự nhiên (chặn Spawner)
+#     • Di chuyển 1.000 block
+#     • Thưởng hoàn thành cả 3: 10.000$ + 2x Kim Cương
+# - Bật/tắt cả Sidebar + BossBar bằng /scoreboard (/sb)
+# ============================================================
+
+options:
+    prefix: &6[HUD]&r
+    sb-title: &6✦ Sinh tồn SMP ✦
+    dq-mine-goal: 20
+    dq-kill-goal: 10
+    dq-move-goal: 1000
+    dq-reward-money: 10000
+    dq-reward-diamonds: 2
+    dq-max-move-step: 160
+
+# Lấy màu thanh BossBar chuẩn theo 4 mùa
+function sbFourSeasonBarColor() :: text:
+    set {_s} to fourSeasonName()
+    if {_s} contains "Xuân":
+        return "green"
+    if {_s} contains "Hạ":
+        return "yellow"
+    if {_s} contains "Thu":
+        return "red"
+    return "white"
+
+function sbDailyCurrentDay() :: number:
+    return floor(max(0, {em::day} ? 0))
+
+function sbDailyEnsureDay():
+    set {_day} to sbDailyCurrentDay()
+    if {sb::dq-day} is not {_day}:
+        set {sb::dq-day} to {_day}
+        delete {sb::dq-mine::*}
+        delete {sb::dq-kill::*}
+        delete {sb::dq-move::*}
+        delete {sb::dq-done::*}
+        delete {sb::dq-last-loc::*}
+        delete {sb::dq-last-world::*}
+
+function sbDailyCheckReward(p: player):
+    set {_uuid} to uuid of {_p}
+    if {sb::dq-done::%{_uuid}%} is true:
+        stop
+    if ({sb::dq-mine::%{_uuid}%} ? 0) < {@dq-mine-goal}:
+        stop
+    if ({sb::dq-kill::%{_uuid}%} ? 0) < {@dq-kill-goal}:
+        stop
+    if floor({sb::dq-move::%{_uuid}%} ? 0) < {@dq-move-goal}:
+        stop
+    set {sb::dq-done::%{_uuid}%} to true
+    emGiveMoney({_p}, {@dq-reward-money}, "daily_quest")
+    vqGiveItemSafe({_p}, {@dq-reward-diamonds} of diamond, "Quà Nhiệm Vụ Ngày")
+    send "&6══════════════════════════════════════════════════" to {_p}
+    send "{@prefix} &a&l✔ HOÀN THÀNH NHIỆM VỤ HẰNG NGÀY!" to {_p}
+    send "{@prefix} &7Phần thưởng: &a+%emFormatMoney({@dq-reward-money})%$ &7+ &b{@dq-reward-diamonds}x Kim Cương&7!" to {_p}
+    send "&6══════════════════════════════════════════════════" to {_p}
+    send title "&a&l✔ XONG NHIỆM VỤ NGÀY" with subtitle "&e+%emFormatMoney({@dq-reward-money})%$ &7| &b+{@dq-reward-diamonds}x Kim Cương" to {_p} for 3 seconds
+    play sound "entity.player.levelup" with volume 1.0 and pitch 1.2 to {_p}
+
+function sbDailyTrackMove(p: player):
+    if {_p} is not online:
+        stop
+    if gamemode of {_p} is not survival:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {sb::dq-done::%{_uuid}%} is true:
+        stop
+    if ({sb::dq-move::%{_uuid}%} ? 0) >= {@dq-move-goal}:
+        stop
+    set {_wName} to name of world of {_p}
+    set {_curLoc} to location of {_p}
+    if {sb::dq-last-world::%{_uuid}%} is {_wName}:
+        if {sb::dq-last-loc::%{_uuid}%} is set:
+            set {_dist} to distance between {sb::dq-last-loc::%{_uuid}%} and {_curLoc}
+            if {_dist} > 0:
+                if {_dist} <= {@dq-max-move-step}:
+                    set {_newMove} to min({@dq-move-goal}, ({sb::dq-move::%{_uuid}%} ? 0) + {_dist})
+                    set {sb::dq-move::%{_uuid}%} to {_newMove}
+                    if {_newMove} >= {@dq-move-goal}:
+                        sbDailyCheckReward({_p})
+    set {sb::dq-last-world::%{_uuid}%} to {_wName}
+    set {sb::dq-last-loc::%{_uuid}%} to {_curLoc}
+
+function sbMilestoneLine(p: player) :: text:
+    set {_uuid} to uuid of {_p}
+    set {_t} to {season::theme} ? 1
+    set {_cur} to floor({season::progress::%{_uuid}%} ? 0)
+    set {_next} to 0
+    loop integers from 1 to 4:
+        if seasonHasReached({_p}, loop-value) is false:
+            set {_next} to loop-value
+            stop loop
+    if {_next} is 0:
+        return "&fMốc mùa: &bXong 4/4"
+    set {_goal} to seasonTarget({_t}, {_next})
+    set {_tag} to "&6Đ"
+    if {_next} is 2:
+        set {_tag} to "&fB"
+    else if {_next} is 3:
+        set {_tag} to "&eV"
+    else if {_next} is 4:
+        set {_tag} to "&bKC"
+    if {_t} is 5:
+        set {_ch} to {season::chests::%{_uuid}%} ? 0
+        set {_chGoal} to seasonChestTarget({_next})
+        if {_cur} >= {_goal}:
+            return "&fMốc mùa: &a%{_ch}%&f/%{_chGoal}% rương %{_tag}%"
+    return "&fMốc mùa: &e%emFormatShortMoney({_cur})%&f/%emFormatShortMoney({_goal})% %{_tag}%"
+
+function sbEventPlainName() :: text:
+    if {em::active} is "NEW_MOON":
+        if emNightBossAlive() is true:
+            return "Boss Đêm"
+        return "Đêm Trăng Non"
+    if {em::active} is "FULL_MOON":
+        return "Trăng Tròn"
+    if {em::active} is "HARVEST":
+        return "Bội Thu"
+    if {em::active} is "MINING":
+        return "Khai Khoáng"
+    if {em::active} is "FISHING":
+        return "Câu Cá"
+    if {em::active} is "COMBAT":
+        return "Đánh Quái"
+    if {em::active} is "TRADING":
+        return "Giao Dịch"
+    if {em::active} is "ALCHEMY":
+        return "Giả Kim"
+    if {em::active} is "BOUNTY":
+        return "Truy Nã"
+    if {em::active} is "BUILDERS_DAY":
+        return "Kiến Thiết"
+    return "Ngày Nghỉ"
+
+function sbHudHide(p: player):
+    set {_uuid} to uuid of {_p}
+    set {_id} to "survival_events:hud_%{_uuid}%"
+    delete boss bar with id {_id}
+    execute console command "minecraft:bossbar remove %{_id}%"
+    delete {-sb::hud-bars::%{_uuid}%}
+    delete {-sb::hud-sig::%{_uuid}%}
+
+function sbHudUpdate(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {sb::enabled::%{_uuid}%} is false:
+        sbHudHide({_p})
+        stop
+    set {_id} to "survival_events:hud_%{_uuid}%"
+    set {_seasonId} to {season::id} ? 1
+    set {_dayInCycle} to mod(sbDailyCurrentDay(), 8) + 1
+    set {_themeClean} to uncolored seasonCurrentThemeName()
+    replace all """" with "" in {_themeClean}
+    replace all "'" with "" in {_themeClean}
+    replace all "\" with "" in {_themeClean}
+    replace all "{" with "" in {_themeClean}
+    replace all "}" with "" in {_themeClean}
+    replace all "[" with "" in {_themeClean}
+    replace all "]" with "" in {_themeClean}
+    set {_ev} to sbEventPlainName()
+    set {_fourName} to fourSeasonName()
+    set {_fourJsonColor} to fourSeasonJsonColor()
+    set {_barColor} to sbFourSeasonBarColor()
+
+    set {_sig} to "%{_seasonId}%|%{_fourName}%|%{_dayInCycle}%|%{_themeClean}%|%{_ev}%|%{_barColor}%"
+    if {-sb::hud-sig::%{_uuid}%} is {_sig}:
+        stop
+
+    set {_needCreate} to false
+    if {-sb::hud-bars::%{_uuid}%} is not set:
+        set {_needCreate} to true
+    set {-sb::hud-bars::%{_uuid}%} to {_id}
+    set {-sb::hud-sig::%{_uuid}%} to {_sig}
+
+    if {_needCreate} is true:
+        execute console command "minecraft:bossbar remove %{_id}%"
+        execute console command "minecraft:bossbar add %{_id}% {text:""Mùa #%{_seasonId}%"",color:""white""}"
+        execute console command "minecraft:bossbar set %{_id}% max 8"
+        execute console command "minecraft:bossbar set %{_id}% players %name of {_p}%"
+
+    execute console command "minecraft:bossbar set %{_id}% value %{_dayInCycle}%"
+    execute console command "minecraft:bossbar set %{_id}% color %{_barColor}%"
+    execute console command "minecraft:bossbar set %{_id}% name [{text:""Mùa #%{_seasonId}% "",color:""gold"",bold:true},{text:""(%{_themeClean}%)"",color:""gray""},{text:""  |  "",color:""dark_gray""},{text:""%{_fourName}%"",color:""%{_fourJsonColor}%"",bold:true},{text:"" • Ngày %{_dayInCycle}%/8"",color:""white""},{text:""  |  "",color:""dark_gray""},{text:""★ %{_ev}%"",color:""aqua""}]"
+
+function sbHide(p: player):
+    clear fastboard of {_p}
+    toggle fastboard of {_p} off
+    sbHudHide({_p})
+
+function sbUpdate(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {sb::enabled::%{_uuid}%} is false:
+        sbHide({_p})
+        stop
+    sbDailyEnsureDay()
+    sbDailyTrackMove({_p})
+    sbHudUpdate({_p})
+    toggle fastboard of {_p} on
+    set title of fastboard of {_p} to "{@sb-title}"
+    set {_seasonId} to {season::id} ? 1
+    set {_bal} to emFormatShortMoney((balance of {_p}) ? 0)
+    set {_lv} to lvGet({_p})
+    set {_xp} to lvGetXp({_p})
+    set {_need} to lvNeedXp({_lv})
+    set {_pct} to round(min(100, ({_xp} / max(1, {_need})) * 100))
+    set {_pts} to lvGetPoints({_p})
+
+    set {_charm} to charmActiveId({_p})
+    set {_charmTxt} to "&7Trống"
+    if {_charm} is not "":
+        set {_charmTxt} to "&d%charmName({_charm})%"
+
+    set {_mine} to {sb::dq-mine::%{_uuid}%} ? 0
+    set {_kill} to {sb::dq-kill::%{_uuid}%} ? 0
+    set {_move} to floor({sb::dq-move::%{_uuid}%} ? 0)
+
+    # Tô màu xanh lá từng mục nhiệm vụ khi xong phần đó
+    set {_cMine} to "&f"
+    if {_mine} >= {@dq-mine-goal}:
+        set {_cMine} to "&a"
+    set {_cKill} to "&f"
+    if {_kill} >= {@dq-kill-goal}:
+        set {_cKill} to "&a"
+    set {_cMove} to "&f"
+    if {_move} >= {@dq-move-goal}:
+        set {_cMove} to "&a"
+
+    set {_dqLine} to "%{_cMine}%⛏%{_mine}% &7• %{_cKill}%⚔%{_kill}% &7• %{_cMove}%⚡%emFormatShortMoney({_move})%"
+    if {sb::dq-done::%{_uuid}%} is true:
+        set {_dqLine} to "&a✔ Đã nhận thưởng ngày"
+
+    # CHẾ ĐỘ SIÊU GỌN (Compact Mode) cho người đang đi farm/đánh boss
+    if {sb::compact::%{_uuid}%} is true:
+        set line 1 of fastboard of {_p} to "&f   Thu gọn (/sb mode)"
+        set line 2 of fastboard of {_p} to " "
+        set line 3 of fastboard of {_p} to "&6▎ &fCấp: &e%{_lv}% &f(&e%{_pct}%%%&f) &7| &fVí: &e%{_bal}%$"
+        set line 4 of fastboard of {_p} to "&d▎ &fBùa: %{_charmTxt}%"
+        set line 5 of fastboard of {_p} to "&b▎ &fNV: %{_dqLine}%"
+        set line 6 of fastboard of {_p} to "  "
+        # Xóa các dòng thừa nếu vừa chuyển từ Full sang Compact
+        delete line 7 of fastboard of {_p}
+        delete line 8 of fastboard of {_p}
+        delete line 9 of fastboard of {_p}
+        delete line 10 of fastboard of {_p}
+        delete line 11 of fastboard of {_p}
+        stop
+
+    # CHẾ ĐỘ ĐẦY ĐỦ (Sạch, phân cấp rõ ràng, không trùng BossBar)
+    set line 1 of fastboard of {_p} to "&6CÁ NHÂN"
+    set line 2 of fastboard of {_p} to "&6▎ &fCấp độ: &e%{_lv}% &f(&e%{_pct}%%%&f)"
+    set line 3 of fastboard of {_p} to "&6▎ &fĐiểm kỹ năng: &a+%{_pts}%"
+    set line 4 of fastboard of {_p} to "&6▎ &fTài sản: &e%{_bal}%$"
+    set line 5 of fastboard of {_p} to "&6▎ &fBùa hộ mệnh: %{_charmTxt}%"
+    set line 6 of fastboard of {_p} to "  "
+    set line 7 of fastboard of {_p} to "&bTIẾN ĐỘ"
+    set line 8 of fastboard of {_p} to "&b▎ %sbMilestoneLine({_p})%"
+    set line 9 of fastboard of {_p} to "&b▎ &fNV Ngày: %{_dqLine}%"
+
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    sbDailyEnsureDay()
+    set {_uuid} to uuid of player
+    if {sb::dq-done::%{_uuid}%} is true:
+        stop
+    if ({sb::dq-mine::%{_uuid}%} ? 0) >= {@dq-mine-goal}:
+        stop
+    if {em::placed::%location of event-block%} is true:
+        stop
+    if level of silk touch of player's tool > 0:
+        stop
+    if event-block is coal ore or deepslate coal ore or iron ore or deepslate iron ore or copper ore or deepslate copper ore or gold ore or deepslate gold ore or redstone ore or deepslate redstone ore or lapis ore or deepslate lapis ore or diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore or nether quartz ore or nether gold ore or ancient debris:
+        set {_newMine} to min({@dq-mine-goal}, ({sb::dq-mine::%{_uuid}%} ? 0) + 1)
+        set {sb::dq-mine::%{_uuid}%} to {_newMine}
+        if {_newMine} >= {@dq-mine-goal}:
+            sbDailyCheckReward(player)
+
+on death:
+    if victim is not a monster:
+        stop
+    if text data tag "smp:nightboss" of victim is set:
+        stop
+    if text data tag "survival_events:spawner" of victim is set:
+        stop
+    set {_killer} to attacker
+    if {_killer} is a projectile:
+        set {_killer} to shooter of {_killer}
+    if {_killer} is not a player:
+        stop
+    if gamemode of {_killer} is not survival:
+        stop
+    sbDailyEnsureDay()
+    set {_uuid} to uuid of {_killer}
+    if {sb::dq-done::%{_uuid}%} is true:
+        stop
+    if ({sb::dq-kill::%{_uuid}%} ? 0) >= {@dq-kill-goal}:
+        stop
+    set {_newKill} to min({@dq-kill-goal}, ({sb::dq-kill::%{_uuid}%} ? 0) + 1)
+    set {sb::dq-kill::%{_uuid}%} to {_newKill}
+    if {_newKill} >= {@dq-kill-goal}:
+        sbDailyCheckReward({_killer})
+
+on join:
+    set {_uuid} to uuid of player
+    set {_raw} to dbGet("sb", {_uuid}, "1")
+    if {_raw} is "0":
+        set {sb::enabled::%{_uuid}%} to false
+    else:
+        set {sb::enabled::%{_uuid}%} to true
+    set {_compactRaw} to dbGet("sb_compact", {_uuid}, "0")
+    if {_compactRaw} is "1":
+        set {sb::compact::%{_uuid}%} to true
+    else:
+        set {sb::compact::%{_uuid}%} to false
+    wait 10 ticks
+    if player is online:
+        delete {-sb::hud-bars::%{_uuid}%}
+        delete {-sb::hud-sig::%{_uuid}%}
+        sbUpdate(player)
+
+on quit:
+    sbHide(player)
+    delete {sb::dq-last-loc::%uuid of player%}
+    delete {sb::dq-last-world::%uuid of player%}
+
+on load:
+    delete {-sb::hud-bars::*}
+    delete {-sb::hud-sig::*}
+    delete {sb::hud-bars::*}
+    delete {sb::hud-sig::*}
+    wait 5 ticks
+    loop all players:
+        sbUpdate(loop-player)
+
+on unload:
+    loop all players:
+        sbHide(loop-player)
+    delete {-sb::hud-bars::*}
+    delete {-sb::hud-sig::*}
+
+every 2 seconds:
+    loop all players:
+        sbUpdate(loop-player)
+
+command /scoreboard [<text>]:
+    aliases: /sb
+    trigger:
+        if sender is not a player:
+            stop
+        set {_uuid} to uuid of player
+        if arg-1 is "mode" or "gon" or "compact":
+            if {sb::enabled::%{_uuid}%} is false:
+                set {sb::enabled::%{_uuid}%} to true
+                dbSet("sb", {_uuid}, "1")
+            if {sb::compact::%{_uuid}%} is true:
+                set {sb::compact::%{_uuid}%} to false
+                dbSet("sb_compact", {_uuid}, "0")
+                send "{@prefix} &7Đã chuyển sang bảng &eĐầy đủ&7."
+            else:
+                set {sb::compact::%{_uuid}%} to true
+                dbSet("sb_compact", {_uuid}, "1")
+                send "{@prefix} &7Đã chuyển sang bảng &aThu gọn (4 dòng)&7."
+            sbUpdate(player)
+            stop
+
+        if {sb::enabled::%{_uuid}%} is false:
+            set {sb::enabled::%{_uuid}%} to true
+            dbSet("sb", {_uuid}, "1")
+            send "{@prefix} &aĐã bật HUD &7(Gõ &e/sb mode &7để thu gọn)."
+            sbUpdate(player)
+        else:
+            set {sb::enabled::%{_uuid}%} to false
+            dbSet("sb", {_uuid}, "0")
+            sbHide(player)
+            send "{@prefix} &7Đã tắt HUD."

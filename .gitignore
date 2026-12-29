@@ -8,6 +8,7 @@ cache/
 versions/
 logs/
 .paper/
+.lss/
 crash-reports/
 server.jar
 *.log
@@ -39,3 +40,6 @@ plugins/SmpSqliteDB/*
 plugins/Skript/*
 !plugins/Skript/scripts/
 plugins/Skript/scripts/-examples/
+!plugins/FancyNpcs/
+plugins/FancyNpcs/*
+!plugins/FancyNpcs/npcs.yml

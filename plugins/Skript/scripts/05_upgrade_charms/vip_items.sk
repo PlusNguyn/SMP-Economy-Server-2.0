@@ -1,0 +1,358 @@
+# ============================================================
+# KHO ĐỒ [VIP] ĐẦY ĐỦ 16 MÓN (05_upgrade_charms/vip_items.sk)
+# Copy từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
+# Gồm 4 Vũ khí + 6 Công cụ + 4 Giáp + Cánh Cứng Bắc Cực + Khiên Pháo Đài
+# Lệnh admin: /vipitem [gui | list | give <player> <id>]
+# ============================================================
+
+options:
+    prefix: &b[VIP Item]&r
+    gui-title: &b&l✦ KHO VẬT PHẨM [VIP] (16 MÓN) ✦
+
+function vipToolWeaponIds() :: texts:
+    return "hunt_blade", "hunter_bow", "war_mace", "rider_spear", "mine_3x3", "tunnel_pick", "farm_scythe", "builder_axe", "ranch_shovel" and "fish_rod"
+
+function vipArmorIds() :: texts:
+    return "explore_boots", "battle_chest", "merchant_crown", "alchemy_leggings", "winter_elytra" and "fortress_shield"
+
+function vipAllIds() :: texts:
+    return "hunt_blade", "hunter_bow", "war_mace", "rider_spear", "mine_3x3", "tunnel_pick", "farm_scythe", "builder_axe", "ranch_shovel", "fish_rod", "explore_boots", "battle_chest", "merchant_crown", "alchemy_leggings", "winter_elytra" and "fortress_shield"
+
+function vipBuildToolOrWeapon(id: text) :: item:
+    # --- 4 VŨ KHÍ ---
+    if {_id} is "hunt_blade":
+        set {_it} to 1 of netherite sword
+        enchant {_it} with sharpness 5
+        enchant {_it} with looting 3
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&c&l⚔ Kiếm Netherite Huyết Nguyệt &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHút Huyết & Săn Đêm", "&7• Tăng &c+20%% sát thương &7lên quái vật", "&7• Hạ quái tự nhiên hồi &c+1 tim &7& nhận &a+100$", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "hunt_blade"
+        return {_it}
+    if {_id} is "hunter_bow":
+        set {_it} to 1 of bow
+        enchant {_it} with power 5
+        enchant {_it} with flame 1
+        enchant {_it} with unbreaking 3
+        enchant {_it} with infinity 1
+        enchant {_it} with mending 1
+        set name of {_it} to "&c&l🏹 Cung Thần Xạ &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lVô Hạn Vĩnh Cửu", "&7• Sở hữu đồng thời &aVô Hạn I &7& &dSửa Chữa I", "&7• Tăng &c+20%% sát thương &7lên quái vật", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "hunter_bow"
+        return {_it}
+    if {_id} is "war_mace":
+        set {_it} to 1 of mace
+        enchant {_it} with density 5
+        enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
+        set name of {_it} to "&5&l🔨 Chùy Cuồng Lôi &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lLôi Phạt Giáng Lâm", "&7• Tăng &c+15%% sát thương &7lên quái vật", "&7• Rơi đập (≥1.5 block) triệu hồi &eSét &7& &c+25%% DMG &8(hồi 8s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "war_mace"
+        return {_it}
+    if {_id} is "rider_spear":
+        set {_it} to 1 of netherite spear
+        enchant {_it} with sharpness 5
+        enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
+        set name of {_it} to "&e&l🔱 Giáo Kỵ Sĩ &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXung Kích Chiến Trường", "&7• Tăng &c+20%% sát thương &7lên quái (&c+35%% &7khi cưỡi thú)", "&7• Đâm trúng địch ban &bTốc Độ I (3s) &8(hồi 6s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "rider_spear"
+        return {_it}
+
+    # --- 6 CÔNG CỤ ---
+    if {_id} is "mine_3x3":
+        set {_it} to 1 of netherite pickaxe
+        enchant {_it} with efficiency 5
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&b&l⛏ Cúp Netherite Địa Tâm &6[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào 3x3", "&7• Đào vùng &a3x3 &7theo hướng nhìn khi đứng thẳng", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "mine_3x3"
+        return {_it}
+    if {_id} is "tunnel_pick":
+        set {_it} to 1 of netherite pickaxe
+        enchant {_it} with efficiency 5
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&6&l⛏ Cúp Mũi Khoan Hầm &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào Hầm 2x1x5", "&7• Đào thẳng &a1 rộng × 2 cao × 5 sâu &7theo hướng nhìn", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "tunnel_pick"
+        return {_it}
+    if {_id} is "farm_scythe":
+        set {_it} to 1 of netherite hoe
+        enchant {_it} with efficiency 5
+        enchant {_it} with fortune 3
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&a&l🌾 Cuốc Ruộng Thần Nông &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThu Hoạch 3x3", "&7• Thu hoạch nông sản chín vùng &a3x3 &7(giữ &fShift &7= 1x1)", "&7• Tự động trồng lại cây sau khi thu hoạch", "&7• Thưởng thêm &a+15–35$ &7mỗi cây chín", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "farm_scythe"
+        return {_it}
+    if {_id} is "builder_axe":
+        set {_it} to 1 of netherite axe
+        enchant {_it} with efficiency 5
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&e&l🪓 Rìu Đại Kiến Trúc Sư &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lChặt Cây Hàng Loạt", "&7• Chặt 1 khúc gỗ tự nhiên đốn tối đa &a24 block &7cây nối liền", "&7• Chỉ kích hoạt khi có lá cây gần đó (giữ &fShift &7= 1 block)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "builder_axe"
+        return {_it}
+    if {_id} is "ranch_shovel":
+        set {_it} to 1 of netherite shovel
+        enchant {_it} with efficiency 5
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&6&l⛏ Xẻng Netherite Địa Chủ &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXúc Đất 3x3", "&7• Xúc đất, cát, sỏi, tuyết vùng &a3x3 &7theo hướng nhìn", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "ranch_shovel"
+        return {_it}
+    if {_id} is "fish_rod":
+        set {_it} to 1 of fishing rod
+        enchant {_it} with luck of the sea 3
+        enchant {_it} with lure 3
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&3&l🎣 Cần Câu Hải Vương &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lPhúc Lộc Hải Vương", "&7• &aTự động kéo cần &7ngay khi cá cắn câu", "&7• Tăng &b+25%% cơ hội &7câu Đột Biến / Khổng Lồ / Thủy Quái", "&7• Tăng &a+20%% cân nặng &7cá quý & nhận &a+300$&7/cá", "" and "&8(Cho phép ép thêm Sửa Chữa trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "fish_rod"
+        return {_it}
+
+    # --- 4 GIÁP + CÁNH BẮC CỰC + KHIÊN PHÁO ĐÀI ---
+    if {_id} is "explore_boots":
+        set {_it} to 1 of netherite boots
+        enchant {_it} with protection 4
+        enchant {_it} with feather falling 4
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&b&l🥾 Giày Netherite Lữ Khách &e[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lBước Chân Thần Tốc", "&7• Mang vào nhận &bTốc Độ II &7& &aNhảy Cao I", "&7• Giảm &a50%% sát thương rơi &7(Fall Damage)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "explore_boots"
+        return {_it}
+    if {_id} is "battle_chest":
+        set {_it} to 1 of netherite chestplate
+        enchant {_it} with protection 4
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&4&l🛡 Giáp Ngực Chiến Thần &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thể Chiến Thần", "&7• Mặc vào nhận &bKháng Cự I &7liên tục", "&7• Khi trúng đòn có &c25%% &7bật &cSức Mạnh I (4s) &7& &bTốc Độ I", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "battle_chest"
+        return {_it}
+    if {_id} is "merchant_crown":
+        set {_it} to 1 of netherite helmet
+        enchant {_it} with protection 4
+        enchant {_it} with respiration 3
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&6&l👑 Mũ Netherite Chiêu Tài &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHào Quang Chiêu Tài", "&7• Đội trên đầu tăng &a+15%% giá bán cá &7/cauca", "&7• Ban &aMay Mắn I &7liên tục khi đội", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "merchant_crown"
+        return {_it}
+    if {_id} is "alchemy_leggings":
+        set {_it} to 1 of netherite leggings
+        enchant {_it} with protection 4
+        enchant {_it} with unbreaking 3
+        set name of {_it} to "&5&l👖 Quần Pháp Sư Cổ Ngữ &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lTrí Tuệ Giả Kim", "&7• Mặc vào nhận &dHồi Phục I &7& &6Kháng Lửa I &7liên tục", "&7• Tăng &b+35%% XP kinh nghiệm &7từ mọi nguồn", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "alchemy_leggings"
+        return {_it}
+    if {_id} is "winter_elytra":
+        set {_it} to 1 of elytra
+        enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
+        set name of {_it} to "&b&l🪽 Cánh Cứng Bắc Cực &e[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thân Băng Giá", "&7• Mặc vào &amiễn nhiễm lạnh & rét cóng mùa Đông", "&7• Cộng thêm &b+8 Giáp &7(4 thanh) & &b+2 Độ cứng", "&7• Hưởng &aKháng Cự I &7khi trời mùa Đông", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "winter_elytra"
+        return {_it}
+    if {_id} is "fortress_shield":
+        set {_it} to 1 of shield
+        enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
+        set name of {_it} to "&7&l🛡 Khiên Pháo Đài &b[VIP]"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThành Trì Kiên Cố", "&7• Cầm tay chính / tay phụ nhận &bKháng Cự I", "&7• Giảm &a20%% sát thương &7nhận vào (trừ rơi / đói / gai)", "&7• Bị quái đánh có &e30%% &7đẩy lùi kẻ tấn công &8(hồi 5s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set persistent data tag "survival_events:vip_item" of {_it} to "fortress_shield"
+        return {_it}
+    return air
+
+function vipBuildAnyItem(id: text) :: item:
+    return vipBuildToolOrWeapon({_id})
+
+# ============================================================
+# BẢO VỆ ĐE (ANVIL), ĐÁ MÀI (GRINDSTONE) & BÀN CHẾ TẠO
+# ============================================================
+on anvil prepare:
+    set {_inv} to event-inventory
+    set {_v0} to text data tag "survival_events:vip_item" of slot 0 of {_inv}
+    set {_v1} to text data tag "survival_events:vip_item" of slot 1 of {_inv}
+    if {_v1} is set:
+        if {_v1} is not {_v0}:
+            set slot 2 of {_inv} to air
+            wait 1 tick
+            if viewers of {_inv} is set:
+                set {_nv0} to text data tag "survival_events:vip_item" of slot 0 of {_inv}
+                set {_nv1} to text data tag "survival_events:vip_item" of slot 1 of {_inv}
+                if {_nv1} is set:
+                    if {_nv1} is not {_nv0}:
+                        set slot 2 of {_inv} to air
+            stop
+    if {_v0} is set:
+        if max repair cost of {_inv} < 80:
+            set max repair cost of {_inv} to 80
+        wait 1 tick
+        if viewers of {_inv} is set:
+            if text data tag "survival_events:vip_item" of slot 0 of {_inv} is set:
+                if max repair cost of {_inv} < 80:
+                    set max repair cost of {_inv} to 80
+
+on inventory click:
+    if event is cancelled:
+        stop
+    if clicked inventory is not set:
+        stop
+    if type of clicked inventory is anvil inventory:
+        if index of event-slot is 2:
+            set {_v0} to text data tag "survival_events:vip_item" of slot 0 of clicked inventory
+            set {_v1} to text data tag "survival_events:vip_item" of slot 1 of clicked inventory
+            if {_v1} is set:
+                if {_v1} is not {_v0}:
+                    cancel event
+                    send "{@prefix} &cĐể bảo toàn vật phẩm VIP và ép thêm Enchant, hãy đặt vật phẩm VIP ở &eô bên trái (ô 1)&c và Sách Phù Phép / nguyên liệu ở ô 2!" to player
+                    play sound "block.note_block.bass" with volume 0.8 and pitch 0.8 to player
+    else if "%type of clicked inventory%" is "grindstone inventory":
+        if index of event-slot is 2:
+            if slot 0 of clicked inventory is not air:
+                if slot 1 of clicked inventory is not air:
+                    set {_v0} to text data tag "survival_events:vip_item" of slot 0 of clicked inventory
+                    set {_v1} to text data tag "survival_events:vip_item" of slot 1 of clicked inventory
+                    if {_v0} is set:
+                        cancel event
+                        send "{@prefix} &cKhông thể ghép 2 vật phẩm trên Đá Mài bằng đồ VIP vì sẽ mất kỹ năng VIP!" to player
+                        play sound "block.note_block.bass" with volume 0.8 and pitch 0.8 to player
+                        stop
+                    if {_v1} is set:
+                        cancel event
+                        send "{@prefix} &cKhông thể ghép 2 vật phẩm trên Đá Mài bằng đồ VIP vì sẽ mất kỹ năng VIP!" to player
+                        play sound "block.note_block.bass" with volume 0.8 and pitch 0.8 to player
+                        stop
+
+on craft:
+    loop items in event-inventory:
+        if text data tag "survival_events:vip_item" of loop-item is set:
+            cancel event
+            send "{@prefix} &cKhông thể dùng vật phẩm VIP để ghép sửa hoặc tái chế trên bàn chế tạo!" to player
+            stop
+
+# ============================================================
+# GIAO DIỆN & LỆNH ADMIN: /vipitem
+# ============================================================
+function openVipItemAdminGUI(p: player):
+    if {_p} does not have permission "eventmanager.admin":
+        send "{@prefix} &cChỉ admin mới có quyền dùng lệnh này!" to {_p}
+        stop
+    set {_gui} to chest inventory with 4 rows named "{@gui-title}"
+    set {_pane} to 1 of gray stained glass pane named " "
+    loop integers from 0 to 35:
+        set slot loop-value of {_gui} to {_pane}
+    set slot 1 of {_gui} to vipBuildToolOrWeapon("hunt_blade")
+    set slot 3 of {_gui} to vipBuildToolOrWeapon("hunter_bow")
+    set slot 5 of {_gui} to vipBuildToolOrWeapon("war_mace")
+    set slot 7 of {_gui} to vipBuildToolOrWeapon("rider_spear")
+    set slot 10 of {_gui} to vipBuildToolOrWeapon("mine_3x3")
+    set slot 11 of {_gui} to vipBuildToolOrWeapon("tunnel_pick")
+    set slot 13 of {_gui} to vipBuildToolOrWeapon("farm_scythe")
+    set slot 14 of {_gui} to vipBuildToolOrWeapon("builder_axe")
+    set slot 15 of {_gui} to vipBuildToolOrWeapon("ranch_shovel")
+    set slot 16 of {_gui} to vipBuildToolOrWeapon("fish_rod")
+    set slot 19 of {_gui} to vipBuildToolOrWeapon("explore_boots")
+    set slot 20 of {_gui} to vipBuildToolOrWeapon("battle_chest")
+    set slot 21 of {_gui} to vipBuildToolOrWeapon("merchant_crown")
+    set slot 23 of {_gui} to vipBuildToolOrWeapon("alchemy_leggings")
+    set slot 24 of {_gui} to vipBuildToolOrWeapon("winter_elytra")
+    set slot 25 of {_gui} to vipBuildToolOrWeapon("fortress_shield")
+    set slot 27 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
+    set slot 31 of {_gui} to 1 of paper named "&e&lHướng Dẫn" with lore "&7Click vào món bất kỳ để nhận (lưu /tui nếu đầy)" and "&8• Hàng 1: Vũ khí • Hàng 2: Công cụ • Hàng 3: Giáp/Cánh/Khiên"
+    set slot 35 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+    open {_gui} to {_p}
+
+on unload:
+    loop all players:
+        if name of loop-player's current inventory is "{@gui-title}":
+            close inventory of loop-player
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        if player does not have permission "eventmanager.admin":
+            close inventory of player
+            stop
+        set {_s} to index of event-slot
+        set {_id} to ""
+        if {_s} is 1:
+            set {_id} to "hunt_blade"
+        else if {_s} is 3:
+            set {_id} to "hunter_bow"
+        else if {_s} is 5:
+            set {_id} to "war_mace"
+        else if {_s} is 7:
+            set {_id} to "rider_spear"
+        else if {_s} is 10:
+            set {_id} to "mine_3x3"
+        else if {_s} is 11:
+            set {_id} to "tunnel_pick"
+        else if {_s} is 13:
+            set {_id} to "farm_scythe"
+        else if {_s} is 14:
+            set {_id} to "builder_axe"
+        else if {_s} is 15:
+            set {_id} to "ranch_shovel"
+        else if {_s} is 16:
+            set {_id} to "fish_rod"
+        else if {_s} is 19:
+            set {_id} to "explore_boots"
+        else if {_s} is 20:
+            set {_id} to "battle_chest"
+        else if {_s} is 21:
+            set {_id} to "merchant_crown"
+        else if {_s} is 23:
+            set {_id} to "alchemy_leggings"
+        else if {_s} is 24:
+            set {_id} to "winter_elytra"
+        else if {_s} is 25:
+            set {_id} to "fortress_shield"
+        else if {_s} is 27:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/sukien"
+            stop
+        else if {_s} is 35:
+            close inventory of player
+            stop
+        if {_id} is not "":
+            set {_it} to vipBuildToolOrWeapon({_id})
+            vqGiveItemSafe(player, {_it}, "Admin VIP Item")
+            send "{@prefix} &aĐã nhận %name of {_it}%&a!" to player
+            play sound "entity.item.pickup" with volume 0.8 and pitch 1.2 to player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+
+command /vipitem [<text>] [<text>] [<text>]:
+    permission: eventmanager.admin
+    trigger:
+        set {_act} to (arg-1 ? "gui") in lower case
+        if {_act} is "gui":
+            if sender is a player:
+                openVipItemAdminGUI(player)
+            else:
+                send "{@prefix} Dùng: /vipitem list | /vipitem give <player> <id>"
+            stop
+        if {_act} is "list":
+            send "{@prefix} &eDanh sách 16 ID: &f%vipAllIds()%"
+            stop
+        if {_act} is "give":
+            set {_t} to arg-2 parsed as player
+            set {_id} to (arg-3 ? "") in lower case
+            if {_t} is not online:
+                send "{@prefix} &e/vipitem give <player> <id>"
+                stop
+            set {_it} to vipBuildToolOrWeapon({_id})
+            if {_it} is air:
+                send "{@prefix} &cID không hợp lệ! Dùng /vipitem list để xem."
+                stop
+            vqGiveItemSafe({_t}, {_it}, "Admin VIP Item")
+            send "{@prefix} &aĐã cấp %name of {_it}% &acho &f%{_t}%&a!"
+            stop
+        send "{@prefix} &e/vipitem gui | list | give <player> <id>"

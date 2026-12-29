@@ -1,0 +1,36 @@
+# ============================================================
+# GHI NHẬN BLOCK/ITEM ĐÃ TỪNG KIẾM (04_level_shop/shop_discovery.sk)
+# Helper kiểm tra & ghi nhận khám phá item vào SQLite (mở khóa shop)
+# ============================================================
+
+function lvNormalizeKey(raw: text) :: text:
+    set {_k} to "%{_raw}%" in lower case
+    replace all "minecraft:" with "" in {_k}
+    replace all " " with "_" in {_k}
+    return {_k}
+
+function lvMarkDiscovered(p: player, rawType: text):
+    set {_uuid} to uuid of {_p}
+    set {_k} to lvNormalizeKey({_rawType})
+    if {_k} is "" or "air":
+        stop
+    if {shop::disc::%{_uuid}%::%{_k}%} is true:
+        stop
+    set {shop::disc::%{_uuid}%::%{_k}%} to true
+    dbSet("disc_%{_uuid}%", {_k}, "1")
+
+function lvHasDiscovered(p: player, itemKey: text) :: boolean:
+    set {_uuid} to uuid of {_p}
+    set {_k} to lvNormalizeKey({_itemKey})
+    if {shop::disc::%{_uuid}%::%{_k}%} is true:
+        return true
+    if dbGet("disc_%{_uuid}%", {_k}, "") is "1":
+        set {shop::disc::%{_uuid}%::%{_k}%} to true
+        return true
+    return false
+
+on pickup with priority monitor:
+    stop
+
+on craft with priority monitor:
+    stop

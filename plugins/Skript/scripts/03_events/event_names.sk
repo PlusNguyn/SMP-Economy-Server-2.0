@@ -1,0 +1,191 @@
+# ============================================================
+# TÊN SỰ KIỆN ĐA DẠNG (03_events/event_names.sk)
+# - Lưu toàn bộ danh sách tên ngẫu nhiên cho từng loại sự kiện tại 1 file duy nhất
+# - Dễ thêm / sửa / xóa (chỉ cần thêm dòng `add "..." to {_pool::*}`)
+# - Dùng emPickVariant() để KHÔNG lặp lại đúng tên vừa xuất hiện liền trước
+# - Reload nhanh để test: /sk reload 03_events/event_names.sk
+# ============================================================
+
+# Tên gốc cố định theo loại (dùng cho mô tả phụ, kế hoạch chu kỳ & dự phòng)
+function emEventDisplayName(code: text) :: text:
+    if {_code} is "HARVEST":
+        return "Bội Thu (Thu Hoạch)"
+    if {_code} is "MINING":
+        return "Khai Khoáng (Đào Quặng)"
+    if {_code} is "FISHING":
+        return "Câu Cá"
+    if {_code} is "COMBAT":
+        return "Đánh Quái"
+    if {_code} is "TRADING":
+        return "Trading (Giao Dịch)"
+    if {_code} is "ALCHEMY":
+        return "Alchemy (Giả Kim)"
+    if {_code} is "BUILDERS_DAY":
+        return "Kiến Thiết"
+    if {_code} is "BOUNTY":
+        return "Truy Nã"
+    if {_code} is "FULL_MOON":
+        return "Trăng Tròn (Hồi Phục)"
+    if {_code} is "NEW_MOON":
+        return "Đêm Trăng Non (Boss Đêm)"
+    return "Ngày Nghỉ"
+
+# Trả về tên ngẫu nhiên của sự kiện ĐANG DIỄN RA (ổn định suốt thời lượng sự kiện)
+function emActiveEventName() :: text:
+    set {_act} to {em::active} ? "NONE"
+    if {_act} is "NONE":
+        return "Ngày Nghỉ"
+    if {em::display-name} is set:
+        if {em::display-name} is not "":
+            return {em::display-name}
+    return emEventDisplayName({_act})
+
+# Chọn ngẫu nhiên 1 tên sự kiện mới theo mã loại (tránh lặp lại lần gần nhất)
+function emPickEventName(code: text) :: text:
+    delete {_pool::*}
+
+    # --- 1. BỘI THU / THU HOẠCH (HARVEST) ---
+    if {_code} is "HARVEST":
+        add "Mùa Vàng Rực Rỡ" to {_pool::*}
+        add "Đại Hội Bội Thu" to {_pool::*}
+        add "Cánh Đồng Phì Nhiêu" to {_pool::*}
+        add "Lễ Hội Nông Sản" to {_pool::*}
+        add "Mùa Gặt Hái Vàng" to {_pool::*}
+        add "Mùa Màng Sung Túc" to {_pool::*}
+        add "Hương Lúa Chín Vàng" to {_pool::*}
+        add "Ngày Hội Nhà Nông" to {_pool::*}
+        add "Kho Thóc Đầy Ắp" to {_pool::*}
+        add "Phước Lành Mùa Màng" to {_pool::*}
+        add "Thu Hoạch Thần Tốc" to {_pool::*}
+        add "Mùa Gặt Hoàng Kim" to {_pool::*}
+
+    # --- 2. KHAI KHOÁNG / ĐÀO QUẶNG (MINING) ---
+    else if {_code} is "MINING":
+        add "Cơn Sốt Vàng" to {_pool::*}
+        add "Mỏ Ngọc Thức Giấc" to {_pool::*}
+        add "Đại Hội Khai Khoáng" to {_pool::*}
+        add "Huyết Mạch Lòng Đất" to {_pool::*}
+        add "Đào Mỏ Xuyên Đêm" to {_pool::*}
+        add "Vùng Đất Kho Báu" to {_pool::*}
+        add "Tiếng Cuốc Vang Xa" to {_pool::*}
+        add "Săn Lùng Quặng Quý" to {_pool::*}
+        add "Kỷ Nguyên Khoáng Sản" to {_pool::*}
+        add "Cơn Địa Chấn Vàng" to {_pool::*}
+        add "Lòng Đất Dậy Sóng" to {_pool::*}
+        add "Kho Báu Dưới Sâu" to {_pool::*}
+
+    # --- 3. CÂU CÁ (FISHING) ---
+    else if {_code} is "FISHING":
+        add "Thủy Thần Vẫy Gọi" to {_pool::*}
+        add "Đại Hội Câu Cá" to {_pool::*}
+        add "Lễ Hội Ngư Phủ" to {_pool::*}
+        add "Vùng Biển Sôi Động" to {_pool::*}
+        add "Đêm Săn Thủy Quái" to {_pool::*}
+        add "Mùa Cá Về Nguồn" to {_pool::*}
+        add "Cần Thủ Huyền Thoại" to {_pool::*}
+        add "Dòng Nước Trù Phú" to {_pool::*}
+        add "Vang Danh Sông Nước" to {_pool::*}
+        add "Sóng Lớn Cá Nhiều" to {_pool::*}
+        add "Cơn Sốt Thủy Sản" to {_pool::*}
+        add "Kho Báu Đáy Biển" to {_pool::*}
+
+    # --- 4. ĐÁNH QUÁI (COMBAT) ---
+    else if {_code} is "COMBAT":
+        add "Đêm Săn Quái Vật" to {_pool::*}
+        add "Chiến Trường Rực Lửa" to {_pool::*}
+        add "Cơn Thịnh Nộ Bóng Đêm" to {_pool::*}
+        add "Đại Chiến Quái Vật" to {_pool::*}
+        add "Thanh Trừng Lãnh Địa" to {_pool::*}
+        add "Bão Quái Trỗi Dậy" to {_pool::*}
+        add "Mùa Săn Huyết Chiến" to {_pool::*}
+        add "Tiếng Gầm Quái Thú" to {_pool::*}
+        add "Bảo Vệ Biên Cương" to {_pool::*}
+        add "Hiệp Sĩ Trừ Ma" to {_pool::*}
+        add "Đấu Trường Sinh Tử" to {_pool::*}
+        add "Triều Cường Hắc Ám" to {_pool::*}
+
+    # --- 5. TRADING / GIAO DỊCH (TRADING) ---
+    else if {_code} is "TRADING":
+        add "Hội Chợ Đại Gia" to {_pool::*}
+        add "Phiên Chợ Sầm Uất" to {_pool::*}
+        add "Lễ Hội Thương Gia" to {_pool::*}
+        add "Ngày Vàng Giao Thương" to {_pool::*}
+        add "Phố Chợ Nhộn Nhịp" to {_pool::*}
+        add "Đoàn Buôn Viễn Xứ" to {_pool::*}
+        add "Thương Trường Dậy Sóng" to {_pool::*}
+        add "Chợ Phiên Mùa Lễ" to {_pool::*}
+        add "Giờ Vàng Mua Sắm" to {_pool::*}
+        add "Kinh Tế Hưng Thịnh" to {_pool::*}
+        add "Đại Hội Buôn Bán" to {_pool::*}
+        add "Túi Tiền Rủng Rỉnh" to {_pool::*}
+
+    # --- 6. ALCHEMY / GIẢ KIM (ALCHEMY) ---
+    else if {_code} is "ALCHEMY":
+        add "Đêm Phép Thuật" to {_pool::*}
+        add "Lễ Hội Giả Kim" to {_pool::*}
+        add "Bí Pháp Phù Thủy" to {_pool::*}
+        add "Lò Thuốc Rực Sáng" to {_pool::*}
+        add "Cơn Sốt Phù Phép" to {_pool::*}
+        add "Hội Nghị Pháp Sư" to {_pool::*}
+        add "Tinh Hoa Độc Dược" to {_pool::*}
+        add "Mùa Ấn Chú Cổ" to {_pool::*}
+        add "Tháp Giả Kim Mở Cửa" to {_pool::*}
+        add "Phép Màu Bàn Phù Phép" to {_pool::*}
+        add "Luyện Đan Đắc Đạo" to {_pool::*}
+        add "Ánh Sáng Ma Pháp" to {_pool::*}
+
+    # --- 7. KIẾN THIẾT (BUILDERS_DAY) ---
+    else if {_code} is "BUILDERS_DAY":
+        add "Ngày Kiến Thiết" to {_pool::*}
+        add "Hội Thợ Xây Dựng" to {_pool::*}
+        add "Kỷ Nguyên Kiến Trúc" to {_pool::*}
+        add "Bình Yên Dựng Cơ Đồ" to {_pool::*}
+        add "Công Trường Rộn Rã" to {_pool::*}
+        add "Bàn Tay Nghệ Nhân" to {_pool::*}
+        add "Xây Đắp Tương Lai" to {_pool::*}
+        add "Mùa Vàng Kiến Tạo" to {_pool::*}
+        add "Ngày Hội Xây Thành" to {_pool::*}
+        add "Phố Thị Đổi Mới" to {_pool::*}
+
+    # --- 8. TRUY NÃ (BOUNTY) ---
+    else if {_code} is "BOUNTY":
+        add "Truy Nã Treo Thưởng" to {_pool::*}
+        add "Lệnh Truy Nã Khẩn" to {_pool::*}
+        add "Săn Tiền Thưởng" to {_pool::*}
+        add "Bảng Vàng Sát Thủ" to {_pool::*}
+        add "Thợ Săn Lãnh Thưởng" to {_pool::*}
+        add "Cuộc Săn Sinh Tử" to {_pool::*}
+        add "Truy Kích Mục Tiêu" to {_pool::*}
+        add "Huyết Lệnh Treo Thưởng" to {_pool::*}
+        add "Mùa Săn Mục Tiêu" to {_pool::*}
+        add "Đường Cùng Quái Thú" to {_pool::*}
+
+    # --- 9. TRĂNG TRÒN (FULL_MOON) ---
+    else if {_code} is "FULL_MOON":
+        add "Trăng Tròn Hồi Phục" to {_pool::*}
+        add "Ánh Trăng Thanh Bình" to {_pool::*}
+        add "Phước Lành Nguyệt Dạ" to {_pool::*}
+        add "Đêm Trăng Dịu Êm" to {_pool::*}
+        add "Vầng Trăng Bảo Hộ" to {_pool::*}
+        add "Trăng Bạc Ban Phước" to {_pool::*}
+        add "Nguyệt Quang Hồi Sinh" to {_pool::*}
+        add "Đêm Sáng Vằng Vặc" to {_pool::*}
+        add "Linh Khí Trăng Rằm" to {_pool::*}
+        add "Giấc Mơ Đêm Trăng" to {_pool::*}
+
+    # --- 10. ĐÊM TRĂNG NON / BOSS ĐÊM (NEW_MOON) ---
+    else if {_code} is "NEW_MOON":
+        add "Đêm Trăng Non" to {_pool::*}
+        add "Chúa Tể Bóng Đêm" to {_pool::*}
+        add "Cơn Ác Mộng Nửa Đêm" to {_pool::*}
+        add "Hắc Ám Giáng Lâm" to {_pool::*}
+        add "Đại Nạn Đêm Tối" to {_pool::*}
+        add "Hồi Chuông Tử Thần" to {_pool::*}
+        add "Đêm Không Ánh Trăng" to {_pool::*}
+        add "Ma Vương Thức Giấc" to {_pool::*}
+        add "Bóng Tối Bao Trùm" to {_pool::*}
+        add "Lãnh Chúa Đêm Khuya" to {_pool::*}
+
+    if size of {_pool::*} <= 0:
+        return emEventDisplayName({_code})
+    return emPickVariant("evname_%{_code}%", {_pool::*})
