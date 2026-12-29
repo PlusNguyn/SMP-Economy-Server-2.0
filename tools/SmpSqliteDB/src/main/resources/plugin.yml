@@ -8,7 +8,7 @@ description: SQLite variable storage, discovery tracker, and EconomyShopGUI unlo
 commands:
   smpdb:
     description: Inspect and manage the SMP SQLite database and EconomyShopGUI unlocks
-    usage: /smpdb <status|count|get|set|del|keys|logs|shopreload|shopbypass|shopcheck>
+    usage: /smpdb <status|count|get|set|del|keys|logs|resetplayer|shopreload|shopbypass|shopcheck>
     permission: smpdb.admin
 permissions:
   smpdb.admin:

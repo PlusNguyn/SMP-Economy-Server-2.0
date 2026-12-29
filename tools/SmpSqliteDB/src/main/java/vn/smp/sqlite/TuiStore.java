@@ -412,6 +412,37 @@ public final class TuiStore {
         return out.toArray(new String[0]);
     }
 
+    public synchronized int deletePlayerData(String uuidStr) {
+        if (uuidStr == null || uuidStr.isBlank()) {
+            return 0;
+        }
+        String u = uuidStr.trim();
+        int deleted = 0;
+        try {
+            Connection conn = store.getConnection();
+            boolean prevAuto = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                for (String table : new String[]{"tui_mailbox", "tui_virtual"}) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "DELETE FROM " + table + " WHERE uuid = ?;")) {
+                        ps.setString(1, u);
+                        deleted += ps.executeUpdate();
+                    }
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(prevAuto);
+            }
+        } catch (SQLException e) {
+            logger.warning("TuiStore.deletePlayerData failed (" + u + "): " + e.getMessage());
+        }
+        return deleted;
+    }
+
     public synchronized int countRows(String table) {
         if (!"tui_mailbox".equals(table) && !"tui_virtual".equals(table)) {
             return 0;

@@ -8,6 +8,7 @@ import ch.njol.skript.lang.SkriptParser;
 import ch.njol.skript.lang.util.SimpleExpression;
 import ch.njol.util.Kleenean;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -19,6 +20,7 @@ import java.io.File;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 public final class SmpSqlitePlugin extends JavaPlugin {
     private static SqliteStore store;
@@ -169,6 +171,10 @@ public final class SmpSqlitePlugin extends JavaPlugin {
                     "consume tui virtual %string% amount %number% for %player%");
             Skript.registerExpression(ExprTuiCanFit.class, Boolean.class, ExpressionType.COMBINED,
                     "tui can fit %itemstack% for %player%");
+            Skript.registerExpression(ExprResetSqlitePlayer.class, Number.class, ExpressionType.COMBINED,
+                    "reset sqlite player uuid %string%");
+            Skript.registerExpression(ExprDeleteSqliteLogs.class, Number.class, ExpressionType.COMBINED,
+                    "delete sqlite logs for %string%");
             getLogger().info("Registered Skript SQLite + EconomyShopGUI unlock + Cauca + Tui syntax successfully.");
         } catch (Exception e) {
             getLogger().severe("Failed to register Skript syntax: " + e.getMessage());
@@ -259,6 +265,59 @@ public final class SmpSqlitePlugin extends JavaPlugin {
                     + " §7| §ecauca_stats: §f" + caucaStore.countRows("cauca_stats"));
             return true;
         }
+        if (sub.equals("resetplayer") && args.length >= 2) {
+            String targetArg = args[1];
+            UUID targetUuid = null;
+            String targetName = targetArg;
+            try {
+                targetUuid = UUID.fromString(targetArg);
+                OfflinePlayer op = Bukkit.getOfflinePlayer(targetUuid);
+                if (op.getName() != null) {
+                    targetName = op.getName();
+                }
+            } catch (IllegalArgumentException ignored) {
+                Player online = Bukkit.getPlayerExact(targetArg);
+                if (online != null) {
+                    targetUuid = online.getUniqueId();
+                    targetName = online.getName();
+                } else {
+                    OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(targetArg);
+                    if (cached != null) {
+                        targetUuid = cached.getUniqueId();
+                        targetName = cached.getName() != null ? cached.getName() : targetArg;
+                    }
+                }
+            }
+            if (targetUuid == null) {
+                sender.sendMessage("§c[SmpSqliteDB] Không tìm thấy UUID của player: §f" + targetArg);
+                return true;
+            }
+            boolean confirmed = false;
+            boolean deleteLogs = false;
+            for (int i = 2; i < args.length; i++) {
+                if (args[i].equalsIgnoreCase("confirm") || args[i].equalsIgnoreCase("xacnhan")) {
+                    confirmed = true;
+                } else if (args[i].equalsIgnoreCase("logs")) {
+                    deleteLogs = true;
+                }
+            }
+            if (!confirmed) {
+                sender.sendMessage("§e[SmpSqliteDB] §cCảnh báo: §fThao tác này sẽ xóa toàn bộ dữ liệu SQLite của §e"
+                        + targetName + " §7(" + targetUuid + ")§f.");
+                sender.sendMessage("§eXác nhận bằng: §a/smpdb resetplayer " + targetName + " confirm"
+                        + " §7(thêm §elogs §7nếu muốn xóa luôn lịch sử event_log)");
+                return true;
+            }
+            int removed = resetAllSqliteForPlayer(targetUuid);
+            int removedLogs = deleteLogs ? store.deletePlayerLogs(targetName) : 0;
+            store.logEvent("admin_reset", sender.getName(),
+                    "Reset SQLite player " + targetName + " (" + targetUuid + "): rows=" + removed + ", logs=" + removedLogs);
+            sender.sendMessage("§6[SmpSqliteDB] §aĐã xóa SQLite của §e" + targetName
+                    + " §7(" + targetUuid + ")§a: §e" + removed + " §adòng dữ liệu"
+                    + (deleteLogs ? " §7(+ §e" + removedLogs + " §7log)" : "") + "§a.");
+            sender.sendMessage("§7Gợi ý: dùng §e/resetplayer " + targetName + " confirm §7(hoặc thêm §efull§7) để xóa cả biến Skript và dữ liệu nhân vật.");
+            return true;
+        }
         if (sub.equals("logs")) {
             int limit = 10;
             if (args.length >= 2) {
@@ -274,8 +333,29 @@ public final class SmpSqlitePlugin extends JavaPlugin {
             }
             return true;
         }
-        sender.sendMessage("§e/smpdb status | count [ns] | get <ns> <k> | set <ns> <k> <v> | del <ns> <k> | keys <ns> | logs [n] | shopreload | shopbypass | shopcheck <material>");
+        sender.sendMessage("§e/smpdb status | count [ns] | get <ns> <k> | set <ns> <k> <v> | del <ns> <k> | keys <ns> | logs [n] | resetplayer <tên|uuid> [confirm] [logs] | shopreload | shopbypass | shopcheck <material>");
         return true;
+    }
+
+    public static int resetAllSqliteForPlayer(UUID uuid) {
+        if (uuid == null) {
+            return 0;
+        }
+        String u = uuid.toString();
+        int total = 0;
+        if (store != null) {
+            total += store.deletePlayerKv(u);
+        }
+        if (caucaStore != null) {
+            total += caucaStore.deletePlayerData(u);
+        }
+        if (tuiStore != null) {
+            total += tuiStore.deletePlayerData(u);
+        }
+        if (discoveryListener != null) {
+            discoveryListener.unloadPlayer(uuid);
+        }
+        return total;
     }
 
     public static final class ExprSqliteGet extends SimpleExpression<String> {
@@ -1377,6 +1457,59 @@ public final class SmpSqlitePlugin extends JavaPlugin {
         public boolean init(Expression<?>[] e, int m, Kleenean del, SkriptParser.ParseResult pr) {
             itemExpr = (Expression<ItemStack>) e[0];
             playerExpr = (Expression<Player>) e[1];
+            return true;
+        }
+    }
+
+    public static final class ExprResetSqlitePlayer extends SimpleExpression<Number> {
+        private Expression<String> uuidExpr;
+
+        @Override
+        protected Number[] get(Event event) {
+            String raw = uuidExpr.getSingle(event);
+            if (raw == null || raw.isBlank()) {
+                return new Number[]{0};
+            }
+            try {
+                UUID u = UUID.fromString(raw.trim());
+                return new Number[]{resetAllSqliteForPlayer(u)};
+            } catch (IllegalArgumentException e) {
+                return new Number[]{0};
+            }
+        }
+
+        @Override public boolean isSingle() { return true; }
+        @Override public Class<? extends Number> getReturnType() { return Number.class; }
+        @Override public String toString(Event e, boolean d) { return "reset sqlite player"; }
+
+        @SuppressWarnings("unchecked")
+        @Override
+        public boolean init(Expression<?>[] e, int m, Kleenean del, SkriptParser.ParseResult pr) {
+            uuidExpr = (Expression<String>) e[0];
+            return true;
+        }
+    }
+
+    public static final class ExprDeleteSqliteLogs extends SimpleExpression<Number> {
+        private Expression<String> nameExpr;
+
+        @Override
+        protected Number[] get(Event event) {
+            String name = nameExpr.getSingle(event);
+            if (store == null || name == null || name.isBlank()) {
+                return new Number[]{0};
+            }
+            return new Number[]{store.deletePlayerLogs(name)};
+        }
+
+        @Override public boolean isSingle() { return true; }
+        @Override public Class<? extends Number> getReturnType() { return Number.class; }
+        @Override public String toString(Event e, boolean d) { return "delete sqlite logs"; }
+
+        @SuppressWarnings("unchecked")
+        @Override
+        public boolean init(Expression<?>[] e, int m, Kleenean del, SkriptParser.ParseResult pr) {
+            nameExpr = (Expression<String>) e[0];
             return true;
         }
     }

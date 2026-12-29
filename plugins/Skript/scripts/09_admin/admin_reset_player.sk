@@ -1,0 +1,304 @@
+# ============================================================
+# LỆNH ADMIN RESET DỮ LIỆU NGƯỜI CHƠI (09_admin/admin_reset_player.sk)
+# - /resetplayer <tên|uuid>                   : xem cảnh báo & xác nhận
+# - /resetplayer <tên|uuid> confirm           : xóa SQLite + toàn bộ biến Skript
+# - /resetplayer <tên|uuid> confirm full      : xóa thêm tiền, túi đồ, rương Ender, XP, hiệu ứng & đưa về spawn
+# - Thêm "logs" để xóa luôn lịch sử event_log trong SQLite
+# - Alias: /xoadulieu, /resetnguoi
+# - Quyền: smpdb.admin | eventmanager.admin | OP | Console
+#
+# Lưu ý: Yêu cầu SmpSqliteDB.jar đã cập nhật (restart server 1 lần sau khi build).
+# ============================================================
+
+options:
+    prefix: &8[&c&lRESET PLAYER&8]&r
+
+function rpClearSkriptVars(uuid: text):
+    # 01_core
+    delete {em::last-active::%{_uuid}%}
+    delete {-st::portal-cd::%{_uuid}%}
+    delete {-st::sel1::%{_uuid}%}
+
+    # 02_seasons
+    delete {four::cold-dmg-sec::%{_uuid}%}
+    delete {four::cold-sec::%{_uuid}%}
+    delete {four::cold-tick::%{_uuid}%}
+    delete {four::heat-tick::%{_uuid}%}
+    delete {four::thaw-done-chunk::%{_uuid}%}
+    delete {four::thaw-idx::%{_uuid}%}
+    delete {four::thaw-last-chunk::%{_uuid}%}
+    delete {four::thaw-ring::%{_uuid}%}
+    delete {four::wind-cd::%{_uuid}%}
+
+    # 03_events & season pass
+    delete {bounty::kills::%{_uuid}%}
+    delete {bounty::names::%{_uuid}%}
+    delete {cauca::afk-streak::%{_uuid}%}
+    delete {cauca::auto-cd::%{_uuid}%}
+    delete {cauca::challenge::%{_uuid}%}
+    delete {cauca::challenge::%{_uuid}%::*}
+    delete {cauca::last-loc::%{_uuid}%}
+    delete {cauca::last-pitch::%{_uuid}%}
+    delete {cauca::last-yaw::%{_uuid}%}
+    delete {season::chests::%{_uuid}%}
+    delete {season::claimed::%{_uuid}%}
+    delete {season::claimed::%{_uuid}%::*}
+    delete {season::last-loc::%{_uuid}%}
+    delete {season::last-title::%{_uuid}%}
+    delete {season::last-world::%{_uuid}%}
+    delete {season::names::%{_uuid}%}
+    delete {season::notified::%{_uuid}%}
+    delete {season::notified::%{_uuid}%::*}
+    delete {season::pending-chest::%{_uuid}%}
+    delete {season::pending-chest-at::%{_uuid}%}
+    delete {season::progress::%{_uuid}%}
+    delete {season::top-pending-items::%{_uuid}%::*}
+    delete {season::top-pending-msg::%{_uuid}%::*}
+
+    # 04_level_shop
+    delete {lv::level::%{_uuid}%}
+    delete {lv::maxlv::%{_uuid}%}
+    delete {lv::pts::%{_uuid}%}
+    delete {lv::stat::%{_uuid}%::*}
+    delete {lv::suppress::%{_uuid}%}
+    delete {lv::xp::%{_uuid}%}
+    delete {lvskill::active::%{_uuid}%::*}
+    delete {lvskill::aoe::%{_uuid}%}
+    delete {lvskill::cd::%{_uuid}%::*}
+    delete {lvskill::chopping::%{_uuid}%}
+    delete {lvskill::icd-mace::%{_uuid}%}
+    delete {lvskill::icd-sword::%{_uuid}%}
+    delete {lvskill::icd-trident::%{_uuid}%}
+    delete {lvskill::msg-cd::%{_uuid}%}
+    delete {lvskill::rc-debounce::%{_uuid}%}
+    delete {shop::disc::%{_uuid}%}
+    delete {shop::disc::%{_uuid}%::*}
+
+    # 05_upgrade_charms
+    delete {charm::exp::%{_uuid}%}
+    delete {charm::id::%{_uuid}%}
+    delete {rendoi::active::%{_uuid}%}
+    delete {rendoi::cheat-used::%{_uuid}%}
+    delete {rendoi::key::%{_uuid}%}
+    delete {rendoi::step::%{_uuid}%}
+    delete {tinhluyen::applied-speed::%{_uuid}%}
+    delete {vip::breaking::%{_uuid}%}
+    delete {vip::chest-cd::%{_uuid}%}
+    delete {vip::mace-cd::%{_uuid}%}
+    delete {vip::shield-cd::%{_uuid}%}
+    delete {vip::spear-cd::%{_uuid}%}
+    delete {vip::winter-elytra-on::%{_uuid}%}
+
+    # 06_special_shop
+    delete {cho::wheel-cyc::%{_uuid}%}
+    delete {cho::wheel-used::%{_uuid}%}
+    delete {choden::p-session::%{_uuid}%}
+    delete {choden::p-slots::%{_uuid}%::*}
+    delete {choden::p-stock::%{_uuid}%::*}
+    delete {homqua::daily-count::%{_uuid}%}
+    delete {mystery::bought::%{_uuid}%::*}
+    delete {remind::seen::bian::%{_uuid}%}
+    delete {remind::seen::vongquay::%{_uuid}%}
+    delete {vq::bait-sec::%{_uuid}%}
+    delete {vq::charm-cheat::%{_uuid}%}
+    delete {vq::charm-guardian::%{_uuid}%}
+    delete {vq::charm-smith::%{_uuid}%}
+    delete {vq::free-tickets::%{_uuid}%}
+    delete {vq::harvest-sec::%{_uuid}%}
+    delete {vq::hit-today::%{_uuid}%}
+    delete {vq::insured::%{_uuid}%}
+    delete {vq::last-use::%{_uuid}%}
+    delete {vq::penalty-sec::%{_uuid}%::*}
+    delete {vq::pending-items::%{_uuid}%::*}
+    delete {vq::pending-msg::%{_uuid}%::*}
+    delete {vq::pending-trash::%{_uuid}%}
+    delete {vq::plays::%{_uuid}%}
+    delete {vq::silence-sec::%{_uuid}%}
+    delete {vq::spent::%{_uuid}%}
+    delete {vq::spin-charm::%{_uuid}%}
+    delete {vq::spin-cost::%{_uuid}%}
+    delete {vq::spin-day::%{_uuid}%}
+    delete {vq::spinning::%{_uuid}%}
+    delete {vq::spin-pos::%{_uuid}%}
+    delete {vq::spin-rare::%{_uuid}%}
+    delete {vq::spin-token::%{_uuid}%}
+    delete {vq::spin-used-ticket::%{_uuid}%}
+    delete {vq::spin-v10::%{_uuid}%}
+    delete {vq::spin-v11::%{_uuid}%}
+    delete {vq::spin-v12::%{_uuid}%}
+    delete {vq::spin-wheel::%{_uuid}%}
+    delete {vq::tickets-cycle::%{_uuid}%}
+    delete {vq::trash-sec::%{_uuid}%}
+    delete {vq::win-pos::%{_uuid}%}
+
+    # 07_boss_market_sell
+    delete {bannhanh::active::%{_uuid}%}
+    delete {bannhanh::day::%{_uuid}%}
+    delete {bannhanh::off::%{_uuid}%}
+    delete {ck::avg::%{_uuid}%::*}
+    delete {ck::buy-lock-tick::%{_uuid}%}
+    delete {ck::buy-lock-until::%{_uuid}%}
+    delete {ck::click-cd::%{_uuid}%}
+    delete {ck::escrow::%{_uuid}%}
+    delete {ck::escrow-log::%{_uuid}%::*}
+    delete {ck::holders::%{_uuid}%}
+    delete {ck::names::%{_uuid}%}
+    delete {ck::season-realized-pnl::%{_uuid}%}
+    delete {ck::session-bought::%{_uuid}%::*}
+    delete {ck::session-pnl::%{_uuid}%}
+    delete {ck::shares::%{_uuid}%::*}
+    delete {hardwither::damage::%{_uuid}%}
+    delete {hardwither::season-kills::%{_uuid}%}
+    delete {nb::names::%{_uuid}%}
+
+    # 08_ui & 09_admin
+    delete {sb::compact::%{_uuid}%}
+    delete {sb::dq-done::%{_uuid}%}
+    delete {sb::dq-kill::%{_uuid}%}
+    delete {sb::dq-last-loc::%{_uuid}%}
+    delete {sb::dq-last-world::%{_uuid}%}
+    delete {sb::dq-mine::%{_uuid}%}
+    delete {sb::dq-move::%{_uuid}%}
+    delete {sb::enabled::%{_uuid}%}
+    delete {-sb::hud-bars::%{_uuid}%}
+    delete {-sb::hud-sig::%{_uuid}%}
+    delete {tui::page::%{_uuid}%}
+    delete {tui::slot-id::%{_uuid}%::*}
+    delete {ecoa::view-period::%{_uuid}%}
+
+command /resetplayer [<text>] [<text>] [<text>] [<text>]:
+    aliases: /xoadulieu, /resetnguoi
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                if sender does not have permission "smpdb.admin":
+                    if sender does not have permission "eventmanager.admin":
+                        send "{@prefix} &cBạn không có quyền dùng lệnh này!" to sender
+                        stop
+
+        if arg-1 is not set:
+            send "{@prefix} &eCú pháp:" to sender
+            send "&7  /resetplayer <tên> confirm &8— &fReset SQLite + toàn bộ biến Skript" to sender
+            send "&7  /resetplayer <tên> confirm full &8— &fReset thêm tiền, túi đồ, rương Ender, XP, hiệu ứng & đưa về spawn" to sender
+            send "&7  Thêm &elogs &7ở cuối nếu muốn xóa luôn lịch sử &fevent_log&7." to sender
+            stop
+
+        set {_input} to arg-1
+        delete {_onlineTarget}
+        loop all players:
+            if lowercase "%loop-player%" is lowercase {_input}:
+                set {_onlineTarget} to loop-player
+                stop loop
+
+        set {_targetUuid} to ""
+        set {_targetName} to {_input}
+        if {_onlineTarget} is set:
+            set {_targetUuid} to uuid of {_onlineTarget}
+            set {_targetName} to name of {_onlineTarget}
+        else:
+            set {_offline} to {_input} parsed as offline player
+            if {_offline} is set:
+                if uuid of {_offline} is set:
+                    set {_targetUuid} to uuid of {_offline}
+                    if name of {_offline} is set:
+                        set {_targetName} to name of {_offline}
+
+        if {_targetUuid} is "":
+            send "{@prefix} &cKhông tìm thấy dữ liệu người chơi &e%{_input}%&c!" to sender
+            stop
+
+        set {_confirmed} to false
+        set {_full} to false
+        set {_delLogs} to false
+        loop (arg-2, arg-3, arg-4):
+            if loop-value is set:
+                set {_flag} to lowercase loop-value
+                if {_flag} is "confirm" or "xacnhan":
+                    set {_confirmed} to true
+                else if {_flag} is "full" or "all":
+                    set {_full} to true
+                else if {_flag} is "logs" or "log":
+                    set {_delLogs} to true
+
+        if {_confirmed} is false:
+            send "{@prefix} &c&lCẢNH BÁO! &fChuẩn bị xóa dữ liệu của &e%{_targetName}% &7(%{_targetUuid}%)&f:" to sender
+            if {_onlineTarget} is set:
+                send "&7  Trạng thái: &aĐang online" to sender
+            else:
+                send "&7  Trạng thái: &7Offline" to sender
+            send "&7  • &fSQLite: &eLV, mở khóa shop, cá, túi ảo, hộp thư, bùa, vòng quay, HUD, vị trí sinh tồn" to sender
+            send "&7  • &fSkript: &etoàn bộ chỉ số, kỹ năng, mùa giải, chợ đen, chứng khoán, bán nhanh..." to sender
+            if {_full} is true:
+                send "&7  • &cFULL: &ftiền Economy → 0, xóa túi đồ/giáp/Ender Chest, XP → 0, xóa hiệu ứng, về spawn" to sender
+            if {_delLogs} is true:
+                send "&7  • &cLOGS: &fxóa toàn bộ lịch sử &eevent_log &fcủa người chơi này" to sender
+            set {_cmdHint} to "/resetplayer %{_targetName}% confirm"
+            if {_full} is true:
+                set {_cmdHint} to "%{_cmdHint}% full"
+            if {_delLogs} is true:
+                set {_cmdHint} to "%{_cmdHint}% logs"
+            send "&aXác nhận bằng: &e%{_cmdHint}%" to sender
+            stop
+
+        # 1. Đóng GUI nếu player đang online để tránh click cũ ghi lại biến
+        if {_onlineTarget} is set:
+            close {_onlineTarget}'s inventory
+
+        # 2. Xóa SQLite + Discovery cache
+        set {_dbRows} to reset sqlite player uuid {_targetUuid}
+        set {_logRows} to 0
+        if {_delLogs} is true:
+            set {_logRows} to delete sqlite logs for {_targetName}
+
+        # 3. Xóa toàn bộ biến Skript theo UUID
+        rpClearSkriptVars({_targetUuid})
+
+        # 4. Reset thêm dữ liệu nhân vật nếu chọn "full"
+        if {_full} is true:
+            execute console command "eco set %{_targetName}% 0"
+            if {_onlineTarget} is set:
+                clear {_onlineTarget}'s inventory
+                clear {_onlineTarget}'s ender chest
+                set helmet of {_onlineTarget} to air
+                set chestplate of {_onlineTarget} to air
+                set leggings of {_onlineTarget} to air
+                set boots of {_onlineTarget} to air
+                set offhand item of {_onlineTarget} to air
+                set level of {_onlineTarget} to 0
+                set level progress of {_onlineTarget} to 0
+                set health of {_onlineTarget} to max health of {_onlineTarget}
+                set food level of {_onlineTarget} to 20
+                set saturation of {_onlineTarget} to 20
+                loop active potion effects of {_onlineTarget}:
+                    remove loop-value from {_onlineTarget}
+                execute console command "spawn %{_targetName}%"
+
+        # 5. Khởi tạo lại trạng thái mặc định cho player đang online
+        if {_onlineTarget} is set:
+            lvLoadPlayer({_targetUuid})
+            lvSyncAttributes({_onlineTarget})
+            charmLoadPlayer({_targetUuid})
+            set {sb::enabled::%{_targetUuid}%} to true
+            set {sb::compact::%{_targetUuid}%} to false
+            delete {-sb::hud-bars::%{_targetUuid}%}
+            delete {-sb::hud-sig::%{_targetUuid}%}
+            sbUpdate({_onlineTarget})
+            if {_full} is true:
+                send "{@prefix} &eDữ liệu của bạn đã được Admin &freset toàn bộ về ban đầu&e!" to {_onlineTarget}
+            else:
+                send "{@prefix} &eDữ liệu tiến trình của bạn đã được Admin &freset về ban đầu&e!" to {_onlineTarget}
+
+        # 6. Ghi log kiểm toán
+        dbLog("admin_reset", "%sender%", "Reset player %{_targetName}% (%{_targetUuid}%) | dbRows=%{_dbRows}% | logs=%{_logRows}% | full=%{_full}%")
+
+        send "{@prefix} &aĐã reset xong người chơi &e%{_targetName}% &7(%{_targetUuid}%)&a!" to sender
+        send "&7  SQLite đã xóa: &e%{_dbRows}% dòng" to sender
+        if {_delLogs} is true:
+            send "&7  Log đã xóa: &e%{_logRows}% dòng" to sender
+        if {_full} is true:
+            send "&7  Chế độ: &cFULL &7(tiền = 0, đã xóa đồ/XP/hiệu ứng)" to sender
+        else:
+            send "&7  Chế độ: &eDB + Skript &7(giữ nguyên túi đồ & tiền Economy)" to sender
+        if {_onlineTarget} is not set:
+            if {_full} is true:
+                send "&7  &eLưu ý: &fNgười chơi đang offline — tiền đã đặt về 0; nếu muốn xóa cả túi đồ offline thì xóa thêm file playerdata." to sender

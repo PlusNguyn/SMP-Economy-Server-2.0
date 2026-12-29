@@ -141,6 +141,44 @@ public final class SqliteStore {
         }
     }
 
+    public synchronized int deletePlayerKv(String uuidStr) {
+        if (uuidStr == null || uuidStr.isBlank()) {
+            return 0;
+        }
+        String u = uuidStr.trim();
+        try {
+            ensureOpen();
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM kv_store WHERE ns = ? OR k LIKE ?;")) {
+                ps.setString(1, "disc_" + u);
+                ps.setString(2, "%" + u + "%");
+                return ps.executeUpdate();
+            }
+        } catch (SQLException e) {
+            logger.warning("SQLite deletePlayerKv failed (" + u + "): " + e.getMessage());
+        }
+        return 0;
+    }
+
+    public synchronized int deletePlayerLogs(String playerName) {
+        if (playerName == null || playerName.isBlank()) {
+            return 0;
+        }
+        String pat = "%" + playerName.trim() + "%";
+        try {
+            ensureOpen();
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM event_log WHERE actor LIKE ? OR detail LIKE ?;")) {
+                ps.setString(1, pat);
+                ps.setString(2, pat);
+                return ps.executeUpdate();
+            }
+        } catch (SQLException e) {
+            logger.warning("SQLite deletePlayerLogs failed (" + playerName + "): " + e.getMessage());
+        }
+        return 0;
+    }
+
     public synchronized String[] keys(String ns) {
         List<String> out = new ArrayList<>();
         if (ns == null) {
