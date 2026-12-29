@@ -1,0 +1,441 @@
+# ============================================================
+# HỆ THỐNG CẤP ĐỘ 1–9999, CHỈ SỐ & MỞ KHÓA SHOP (level_shop.sk)
+# - Gộp hẳn /tiemnang vào hệ thống LV (mỗi LV +1 điểm chỉ số)
+# - Tiến trình CHẬM ban đầu để dễ cân chỉnh sau trong mục options:
+# - Mọi hành động kiếm tiền, tiêu tiền, nhận XP đều cộng điểm LV (có bùa x2 LV!)
+# - Từ sau LV 999: mỗi lần lên cấp cộng thêm XP + tiền mặt trực tiếp
+# - Mỗi lần chết: trừ ngẫu nhiên nhẹ 1–3 cấp để cày lại, KHÔNG mất điểm chỉ số/kỹ năng
+# - Shop mở khóa kép: Đủ LV + Đã từng kiếm được block/item đó (lưu SQLite!)
+# ============================================================
+
+options:
+    prefix: &a[Cấp Độ]&r
+    gui-title: &2&l✦ CẤP ĐỘ & CHỈ SỐ (1–9999) ✦
+    shop-title: &6&l✦ SHOP MỞ KHÓA THEO CẤP ✦
+    max-level: 9999
+    # Công thức tiến trình CHẬM ban đầu: need(lv) = base + lv*lin + lv*lv*quad
+    xp-base: 1000
+    xp-lin: 250
+    xp-quad: 18
+    # Hệ số chuyển đổi hành động -> điểm LV
+    earn-money-xp-rate: 0.05
+    spend-money-xp-rate: 0.03
+    vanilla-xp-rate: 1.5
+    # Trừ cấp khi chết (nhẹ, không mất điểm chỉ số)
+    death-loss-min: 1
+    death-loss-max: 3
+    # Giới hạn chỉ số cộng điểm
+    cap-atk: 250
+    cap-crit: 60
+    cap-hp: 400
+    cap-armor: 120
+    cap-speed: 60
+    cap-luck: 100
+
+# ============================================================
+# 1. CÔNG THỨC & LƯU / TẢI SQLITE
+# ============================================================
+function lvNeedXp(lv: number) :: number:
+    set {_l} to max(1, floor({_lv}))
+    return round({@xp-base} + ({_l} * {@xp-lin}) + ({_l} * {_l} * {@xp-quad}))
+
+function lvSavePlayer(uuid: text):
+    dbSetNum("lv", "%{_uuid}%_level", {lv::level::%{_uuid}%} ? 1)
+    dbSetNum("lv", "%{_uuid}%_xp", {lv::xp::%{_uuid}%} ? 0)
+    dbSetNum("lv", "%{_uuid}%_pts", {lv::pts::%{_uuid}%} ? 0)
+    dbSetNum("lv", "%{_uuid}%_atk", {lv::stat::%{_uuid}%::atk} ? 0)
+    dbSetNum("lv", "%{_uuid}%_crit", {lv::stat::%{_uuid}%::crit} ? 0)
+    dbSetNum("lv", "%{_uuid}%_hp", {lv::stat::%{_uuid}%::hp} ? 0)
+    dbSetNum("lv", "%{_uuid}%_armor", {lv::stat::%{_uuid}%::armor} ? 0)
+    dbSetNum("lv", "%{_uuid}%_speed", {lv::stat::%{_uuid}%::speed} ? 0)
+    dbSetNum("lv", "%{_uuid}%_luck", {lv::stat::%{_uuid}%::luck} ? 0)
+
+function lvLoadPlayer(uuid: text):
+    set {lv::level::%{_uuid}%} to floor(max(1, dbGetNum("lv", "%{_uuid}%_level", 1)))
+    set {lv::xp::%{_uuid}%} to max(0, dbGetNum("lv", "%{_uuid}%_xp", 0))
+    set {lv::pts::%{_uuid}%} to floor(max(0, dbGetNum("lv", "%{_uuid}%_pts", 0)))
+    set {lv::stat::%{_uuid}%::atk} to max(0, dbGetNum("lv", "%{_uuid}%_atk", 0))
+    set {lv::stat::%{_uuid}%::crit} to max(0, dbGetNum("lv", "%{_uuid}%_crit", 0))
+    set {lv::stat::%{_uuid}%::hp} to max(0, dbGetNum("lv", "%{_uuid}%_hp", 0))
+    set {lv::stat::%{_uuid}%::armor} to max(0, dbGetNum("lv", "%{_uuid}%_armor", 0))
+    set {lv::stat::%{_uuid}%::speed} to max(0, dbGetNum("lv", "%{_uuid}%_speed", 0))
+    set {lv::stat::%{_uuid}%::luck} to max(0, dbGetNum("lv", "%{_uuid}%_luck", 0))
+
+function lvGet(p: player) :: number:
+    return {lv::level::%uuid of {_p}%} ? 1
+
+function lvGetXp(p: player) :: number:
+    return {lv::xp::%uuid of {_p}%} ? 0
+
+function lvGetPoints(p: player) :: number:
+    return {lv::pts::%uuid of {_p}%} ? 0
+
+function lvGetStat(p: player, key: text) :: number:
+    return {lv::stat::%uuid of {_p}%::%{_key}%} ? 0
+
+function lvGetLuckBonus(p: player) :: number:
+    set {_luck} to lvGetStat({_p}, "luck")
+    return 1 + min(0.8, {_luck} * 0.008)
+
+function lvSyncAttributes(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_atk} to ({lv::stat::%{_uuid}%::atk} ? 0) * 0.25
+    set {_hp} to ({lv::stat::%{_uuid}%::hp} ? 0) * 0.5
+    set {_armor} to ({lv::stat::%{_uuid}%::armor} ? 0) * 0.2
+    set {_speed} to ({lv::stat::%{_uuid}%::speed} ? 0) * 0.004
+    execute console command "minecraft:attribute %{_uuid}% minecraft:attack_damage modifier remove smp:lv_atk"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:max_health modifier remove smp:lv_hp"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier remove smp:lv_armor"
+    execute console command "minecraft:attribute %{_uuid}% minecraft:movement_speed modifier remove smp:lv_speed"
+    if {_atk} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:attack_damage modifier add smp:lv_atk %{_atk}% add_value"
+    if {_hp} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:max_health modifier add smp:lv_hp %{_hp}% add_value"
+    if {_armor} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier add smp:lv_armor %{_armor}% add_value"
+    if {_speed} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:movement_speed modifier add smp:lv_speed %{_speed}% add_multiplied_base"
+
+# ============================================================
+# 2. CỘNG ĐIỂM LV, THƯỞNG SAU LV 999 & PHẠT KHI CHẾT
+# ============================================================
+function lvAddXp(p: player, rawXp: number):
+    if {_p} is not online:
+        stop
+    if {_rawXp} <= 0:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {lv::suppress::%{_uuid}%} is true:
+        stop
+    set {_lv} to {lv::level::%{_uuid}%} ? 1
+    if {_lv} >= {@max-level}:
+        stop
+    set {_mult} to charmGetLvXpMultiplier({_p})
+    set {_gain} to round({_rawXp} * {_mult})
+    if {_gain} <= 0:
+        stop
+    add {_gain} to {lv::xp::%{_uuid}%}
+    set {_leveled} to false
+    while ({lv::xp::%{_uuid}%} >= lvNeedXp({lv::level::%{_uuid}%})):
+        if {lv::level::%{_uuid}%} >= {@max-level}:
+            set {lv::xp::%{_uuid}%} to 0
+            exit loop
+        subtract lvNeedXp({lv::level::%{_uuid}%}) from {lv::xp::%{_uuid}%}
+        add 1 to {lv::level::%{_uuid}%}
+        add 1 to {lv::pts::%{_uuid}%}
+        set {_leveled} to true
+        set {_newLv} to {lv::level::%{_uuid}%}
+        # Từ sau LV 999: cộng thêm XP & tiền trực tiếp
+        if {_newLv} > 999:
+            set {lv::suppress::%{_uuid}%} to true
+            set {_bonusMoney} to 5000 + (({_newLv} - 999) * 15)
+            set {_bonusXp} to 150 + min(500, floor(({_newLv} - 999) / 10))
+            emGiveMoney({_p}, {_bonusMoney}, "lv_reward")
+            execute console command "minecraft:xp add %name of {_p}% %{_bonusXp}% points"
+            delete {lv::suppress::%{_uuid}%}
+            send "{@prefix} &eMốc >999! &a+%emFormatMoney({_bonusMoney})%$ &7& &b+%{_bonusXp}% XP&7!" to {_p}
+    if {_leveled} is true:
+        lvSavePlayer({_uuid})
+        play sound "entity.player.levelup" with volume 0.9 and pitch 1.1 to {_p}
+        send "{@prefix} &a&lLÊN CẤP! &fLV hiện tại: &e%{lv::level::%{_uuid}%}% &7| &a+Điểm chỉ số &f(Hiện có: &e%{lv::pts::%{_uuid}%}%&f)" to {_p}
+    else:
+        dbSetNum("lv", "%{_uuid}%_xp", {lv::xp::%{_uuid}%})
+
+function lvOnEarnMoney(p: player, amount: number):
+    set {_xp} to {_amount} * {@earn-money-xp-rate}
+    if {_xp} > 0:
+        lvAddXp({_p}, min(5000, {_xp}))
+
+function lvOnSpendMoney(p: player, amount: number):
+    set {_xp} to {_amount} * {@spend-money-xp-rate}
+    if {_xp} > 0:
+        lvAddXp({_p}, min(5000, {_xp}))
+
+on experience increase with priority monitor:
+    if {lv::suppress::%uuid of player%} is true:
+        stop
+    set {_xpTxt} to "%the experience%"
+    replace all " xp" with "" in {_xpTxt}
+    set {_xpAmt} to ({_xpTxt} parsed as number) ? 0
+    if {_xpAmt} > 0:
+        lvAddXp(player, {_xpAmt} * {@vanilla-xp-rate})
+
+# Phạt chết: trừ ngẫu nhiên nhẹ 1–3 cấp, KHÔNG mất điểm chỉ số / kỹ năng!
+on death of player:
+    set {_uuid} to uuid of victim
+    if charmConsumeDeathShield(victim) is true:
+        send "{@prefix} &bBùa Hộ Thân đã bảo vệ bạn khỏi bị trừ cấp!" to victim
+        stop
+    set {_curLv} to {lv::level::%{_uuid}%} ? 1
+    if {_curLv} <= 1:
+        stop
+    set {_loss} to random integer between {@death-loss-min} and {@death-loss-max}
+    set {_newLv} to max(1, {_curLv} - {_loss})
+    set {lv::level::%{_uuid}%} to {_newLv}
+    set {lv::xp::%{_uuid}%} to 0
+    lvSavePlayer({_uuid})
+    send "{@prefix} &cBạn đã tử trận và bị trừ &e%({_curLv} - {_newLv})% &ccấp (LV &f%{_curLv}% &7→ &e%{_newLv}%&c). &aĐiểm chỉ số / kỹ năng vẫn được giữ nguyên!" to victim
+
+# Đòn chí mạng từ chỉ số Crit
+on damage with priority high:
+    if attacker is not a player:
+        stop
+    set {_crit} to min({@cap-crit}, lvGetStat(attacker, "crit") * 0.5)
+    if {_crit} > 0:
+        chance of {_crit}%:
+            set damage to damage * 1.65
+            send action bar "&c&l✦ CHÍ MẠNG!" to attacker
+
+on join:
+    set {_uuid} to uuid of player
+    lvLoadPlayer({_uuid})
+    wait 5 ticks
+    if player is online:
+        lvSyncAttributes(player)
+
+on quit:
+    lvSavePlayer(uuid of player)
+
+on load:
+    loop all players:
+        lvLoadPlayer(uuid of loop-player)
+        lvSyncAttributes(loop-player)
+
+# ============================================================
+# 3. GHI NHẬN BLOCK/ITEM ĐÃ TỪNG KIẾM ĐƯỢC (MỞ KHÓA SHOP)
+# ============================================================
+function lvNormalizeKey(raw: text) :: text:
+    set {_k} to "%{_raw}%" in lower case
+    replace all "minecraft:" with "" in {_k}
+    replace all " " with "_" in {_k}
+    return {_k}
+
+function lvMarkDiscovered(p: player, rawType: text):
+    set {_uuid} to uuid of {_p}
+    set {_k} to lvNormalizeKey({_rawType})
+    if {_k} is "" or "air":
+        stop
+    if {shop::disc::%{_uuid}%::%{_k}%} is true:
+        stop
+    set {shop::disc::%{_uuid}%::%{_k}%} to true
+    dbSet("disc_%{_uuid}%", {_k}, "1")
+
+function lvHasDiscovered(p: player, itemKey: text) :: boolean:
+    set {_uuid} to uuid of {_p}
+    set {_k} to lvNormalizeKey({_itemKey})
+    if {shop::disc::%{_uuid}%::%{_k}%} is true:
+        return true
+    if dbGet("disc_%{_uuid}%", {_k}, "") is "1":
+        set {shop::disc::%{_uuid}%::%{_k}%} to true
+        return true
+    return false
+
+on pickup with priority monitor:
+    stop
+
+on craft with priority monitor:
+    stop
+
+# ============================================================
+# 4. GUI CẤP ĐỘ & CHỈ SỐ (/capdo, /tiemnang)
+# ============================================================
+function lvAddStatPoint(p: player, key: text):
+    set {_uuid} to uuid of {_p}
+    if ({lv::pts::%{_uuid}%} ? 0) <= 0:
+        send "{@prefix} &cBạn không còn điểm chỉ số để cộng!" to {_p}
+        stop
+    set {_cap} to {@cap-atk}
+    if {_key} is "crit":
+        set {_cap} to {@cap-crit}
+    else if {_key} is "hp":
+        set {_cap} to {@cap-hp}
+    else if {_key} is "armor":
+        set {_cap} to {@cap-armor}
+    else if {_key} is "speed":
+        set {_cap} to {@cap-speed}
+    else if {_key} is "luck":
+        set {_cap} to {@cap-luck}
+    if ({lv::stat::%{_uuid}%::%{_key}%} ? 0) >= {_cap}:
+        send "{@prefix} &eChỉ số này đã đạt trần (%{_cap}%)!" to {_p}
+        stop
+    subtract 1 from {lv::pts::%{_uuid}%}
+    add 1 to {lv::stat::%{_uuid}%::%{_key}%}
+    lvSavePlayer({_uuid})
+    lvSyncAttributes({_p})
+    play sound "entity.experience_orb.pickup" with volume 0.8 and pitch 1.3 to {_p}
+    openLevelGUI({_p})
+
+function openLevelGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@gui-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_uuid} to uuid of {_p}
+    set {_lv} to {lv::level::%{_uuid}%} ? 1
+    set {_xp} to {lv::xp::%{_uuid}%} ? 0
+    set {_need} to lvNeedXp({_lv})
+    set {_pct} to round(min(100, ({_xp} / max(1, {_need})) * 100))
+    set {_pts} to {lv::pts::%{_uuid}%} ? 0
+    set slot 4 of {_gui} to 1 of experience bottle named "&a&lLV %{_lv}% / {@max-level}" with lore "&7Tiến trình: &e%emFormatMoney({_xp})% &7/ &f%emFormatMoney({_need})% &7(&a%{_pct}%%%&7)", "&7Điểm chỉ số chưa cộng: &a&l%{_pts}%", "&8• Kiếm tiền, tiêu tiền, nhận XP đều tăng LV", "&8• Sau LV 999: mỗi cấp cộng XP + tiền", "&8• Chết trừ 1–3 cấp (giữ nguyên điểm chỉ số!)"
+    set slot 10 of {_gui} to 1 of iron sword named "&c&lTấn Công (ATK)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::atk} ? 0%/{@cap-atk} &8(+0.25 dmg/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 11 of {_gui} to 1 of flint named "&6&lChí Mạng (Crit)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::crit} ? 0%/{@cap-crit} &8(+0.5%% tỷ lệ/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 12 of {_gui} to 1 of apple named "&a&lMáu Tối Đa (HP)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::hp} ? 0%/{@cap-hp} &8(+0.5 HP/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 14 of {_gui} to 1 of iron chestplate named "&b&lGiáp (Armor)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::armor} ? 0%/{@cap-armor} &8(+0.2 giáp/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 15 of {_gui} to 1 of feather named "&f&lTốc Độ (Speed)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::speed} ? 0%/{@cap-speed} &8(+0.4%% tốc độ/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 16 of {_gui} to 1 of emerald named "&2&lMay Mắn (Luck)" with lore "&7Hiện tại: &f%{lv::stat::%{_uuid}%::luck} ? 0%/{@cap-luck} &8(+0.8%% quặng/cá hiếm/điểm)", "&e▶ Click để cộng +1 điểm"
+    set slot 22 of {_gui} to 1 of chest named "&6&lMở Shop Theo Cấp (/shopcap)"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            lvAddStatPoint(player, "atk")
+        else if {_s} is 11:
+            lvAddStatPoint(player, "crit")
+        else if {_s} is 12:
+            lvAddStatPoint(player, "hp")
+        else if {_s} is 14:
+            lvAddStatPoint(player, "armor")
+        else if {_s} is 15:
+            lvAddStatPoint(player, "speed")
+        else if {_s} is 16:
+            lvAddStatPoint(player, "luck")
+        else if {_s} is 22:
+            close inventory of player
+            wait 1 tick
+            openUnlockShopGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+command /capdo [<text>] [<text>] [<text>]:
+    aliases: /lv, /level, /stats, /tiemnang
+    trigger:
+        if arg-1 is "admin":
+            if sender does not have permission "eventmanager.admin":
+                send "{@prefix} &cBạn không có quyền!"
+                stop
+            if arg-2 is "set":
+                set {_target} to arg-3 parsed as player
+                send "{@prefix} &eDùng: /capdo addxp <tên> <số> | /capdo setlv <tên> <cấp>"
+            stop
+        if arg-1 is "addxp":
+            if sender does not have permission "eventmanager.admin":
+                stop
+            set {_t} to arg-2 parsed as player
+            set {_amt} to arg-3 parsed as number
+            if {_t} is online:
+                if {_amt} > 0:
+                    lvAddXp({_t}, {_amt})
+                    send "{@prefix} &aĐã cộng %{_amt}% điểm LV cho %{_t}%."
+            stop
+        if arg-1 is "setlv":
+            if sender does not have permission "eventmanager.admin":
+                stop
+            set {_t} to arg-2 parsed as player
+            set {_newLv} to arg-3 parsed as number
+            if {_t} is online:
+                if {_newLv} >= 1:
+                    set {_u} to uuid of {_t}
+                    set {lv::level::%{_u}%} to min({@max-level}, floor({_newLv}))
+                    set {lv::xp::%{_u}%} to 0
+                    lvSavePlayer({_u})
+                    send "{@prefix} &aĐã đặt LV của %{_t}% = %{lv::level::%{_u}%}%."
+            stop
+        if sender is a player:
+            openLevelGUI(player)
+        else:
+            send "{@prefix} Chỉ dùng GUI trong game."
+
+# ============================================================
+# 5. TIẾN ĐỘ MỞ KHÓA ECONOMYSHOP (/shopcap)
+#    Mở khóa mua trực tiếp TRONG EconomyShopGUI (/shop) qua SmpSqliteDB!
+#    Không còn shop mua bằng Skript riêng.
+# ============================================================
+every 2 seconds:
+    loop all players:
+        set {_u} to uuid of loop-player
+        set {_pend} to dbGetNum("lv_pending", {_u}, 0)
+        if {_pend} > 0:
+            dbDel("lv_pending", {_u})
+            lvAddXp(loop-player, {_pend})
+
+function shopSetProgressSlot(gui: inventory, p: player, slot: number, icon: item, matKey: text):
+    set {_st} to shop unlock status of {_matKey} for {_p}
+    set {_reqLv} to shop unlock req level of {_matKey}
+    set {_reqKey} to shop unlock req key of {_matKey}
+    set {_setName} to shop unlock set name of {_matKey}
+    set {_curLv} to lvGet({_p})
+    set {_lvLine} to "&c✖ LV %{_curLv}% / %{_reqLv}%"
+    set {_discLine} to "&c✖ Chưa từng kiếm: &f%{_reqKey}%"
+    if {_st} is "OK":
+        set {_lvLine} to "&a✔ LV %{_curLv}% / %{_reqLv}%"
+        set {_discLine} to "&a✔ Đã từng kiếm: &f%{_reqKey}%"
+        set slot {_slot} of {_gui} to {_icon} named "&a&l%{_setName}% &2[ĐÃ MỞ]" with lore {_lvLine}, {_discLine} and "&aCó thể mua trực tiếp trong EconomyShop (/shop)!"
+        stop
+    if {_st} is "DISC":
+        set {_lvLine} to "&a✔ LV %{_curLv}% / %{_reqLv}%"
+    else if {_st} is "LV":
+        set {_discLine} to "&a✔ Đã từng kiếm: &f%{_reqKey}%"
+    set slot {_slot} of {_gui} to 1 of gray dye named "&7%{_setName}% &c[KHÓA]" with lore {_lvLine}, {_discLine} and "&7Mua tại EconomyShop sau khi đủ cả 2 điều kiện."
+
+function openUnlockShopGUI(p: player):
+    set {_gui} to chest inventory with 5 rows named "{@shop-title}"
+    loop integers from 0 to 44:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_discCount} to discovered count of {_p}
+    set slot 4 of {_gui} to 1 of emerald named "&6&lTiến Độ Mở Khóa EconomyShop" with lore "&7LV của bạn: &e%lvGet({_p})% &8| &7Đã khám phá: &a%{_discCount}% &7loại item", "&81. Đủ LV mở khóa bộ item", "&82. Đã từng kiếm được block/item gốc" and "&eMở khóa áp dụng trực tiếp khi mua trong &a/shop&e!"
+    shopSetProgressSlot({_gui}, {_p}, 10, 1 of oak log, "oak_log")
+    shopSetProgressSlot({_gui}, {_p}, 11, 1 of cobblestone, "cobblestone")
+    shopSetProgressSlot({_gui}, {_p}, 12, 1 of spruce log, "spruce_log")
+    shopSetProgressSlot({_gui}, {_p}, 13, 1 of wheat, "wheat")
+    shopSetProgressSlot({_gui}, {_p}, 14, 1 of birch log, "birch_log")
+    shopSetProgressSlot({_gui}, {_p}, 15, 1 of jungle log, "jungle_log")
+    shopSetProgressSlot({_gui}, {_p}, 16, 1 of cobbled deepslate, "cobbled_deepslate")
+    shopSetProgressSlot({_gui}, {_p}, 19, 1 of acacia log, "acacia_log")
+    shopSetProgressSlot({_gui}, {_p}, 20, 1 of cherry log, "cherry_log")
+    shopSetProgressSlot({_gui}, {_p}, 21, 1 of dark oak log, "dark_oak_log")
+    shopSetProgressSlot({_gui}, {_p}, 22, 1 of copper ingot, "copper_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 23, 1 of iron ingot, "iron_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 24, 1 of mangrove log, "mangrove_log")
+    shopSetProgressSlot({_gui}, {_p}, 25, 1 of bamboo, "bamboo")
+    shopSetProgressSlot({_gui}, {_p}, 28, 1 of gold ingot, "gold_ingot")
+    shopSetProgressSlot({_gui}, {_p}, 29, 1 of redstone, "redstone")
+    shopSetProgressSlot({_gui}, {_p}, 30, 1 of quartz, "quartz")
+    shopSetProgressSlot({_gui}, {_p}, 31, 1 of crimson stem, "crimson_stem")
+    shopSetProgressSlot({_gui}, {_p}, 32, 1 of warped stem, "warped_stem")
+    shopSetProgressSlot({_gui}, {_p}, 33, 1 of diamond, "diamond")
+    shopSetProgressSlot({_gui}, {_p}, 34, 1 of netherite ingot, "netherite_ingot")
+    set slot 38 of {_gui} to 1 of obsidian named "&5&lHắc Diện Thạch" with lore "&7Trạng thái: &e%shop unlock status of "obsidian" for {_p}%", "&7Cần: &eLV %shop unlock req level of "obsidian"% &7+ &f%shop unlock req key of "obsidian"%"
+    set slot 40 of {_gui} to 1 of chest named "&a&l▶ Mở EconomyShop (/shop)" with lore "&7Mua/bán trực tiếp trên EconomyShopGUI" and "&7(Món chưa đủ điều kiện sẽ bị khóa mua)"
+    set slot 42 of {_gui} to 1 of nether star named "&6&lVật Phẩm Huyền Thoại" with lore "&7Trạng thái: &e%shop unlock status of "beacon" for {_p}%", "&7Cần: &eLV %shop unlock req level of "beacon"% &7+ &f%shop unlock req key of "beacon"%"
+    set slot 44 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@shop-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 40:
+            close inventory of player
+            wait 1 tick
+            make player execute command "/shop"
+        else if {_s} is 44:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@gui-title}" or "{@shop-title}":
+        cancel event
+
+command /shopcap:
+    aliases: /mokhoa
+    trigger:
+        if sender is a player:
+            openUnlockShopGUI(player)

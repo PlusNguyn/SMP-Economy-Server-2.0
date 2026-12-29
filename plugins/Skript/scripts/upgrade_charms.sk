@@ -1,0 +1,374 @@
+# ============================================================
+# RÈN & TINH LUYỆN GỘP CHUNG (+999) & HỆ THỐNG BÙA (upgrade_charms.sk)
+# - Gộp Rèn + Tinh luyện (/ren, /tinhluyen, /nangcap):
+#     • KHÔNG còn đập item phẩm chất
+#     • Nâng cấp giáp, vũ khí, công cụ bằng:
+#         +1..+100:   Sắt (Iron Ingot)
+#         +101..+250: Vàng (Gold Ingot)
+#         +251..+500: Kim Cương (Diamond)
+#         +501..+800: Netherite Ingot
+#         +801..+999: Sao Nether (Nether Star)
+#     • Cấp nâng cấp tối đa: +999
+# - Hệ thống Bùa (/bua):
+#     • Có bùa x2 điểm LV
+#     • KHÔNG dùng đồng thời: kích hoạt bùa mới sẽ MẤT bùa cũ ngay!
+# ============================================================
+
+options:
+    ren-prefix: &6[Rèn & Tinh Luyện]&r
+    ren-title: &6&l✦ RÈN & TINH LUYỆN (+999) ✦
+    bua-prefix: &d[Bùa]&r
+    bua-title: &5&l✦ HỆ THỐNG BÙA (KHÔNG CỘNG DỒN) ✦
+    max-upgrade: 999
+
+# ============================================================
+# 1. PHÂN LOẠI TRANG BỊ & CHI PHÍ NÂNG CẤP (+1 → +999)
+# ============================================================
+function upgItemCategory(it: item) :: text:
+    if {_it} is not set:
+        return ""
+    if {_it} is air:
+        return ""
+    set {_t} to "%type of {_it}%" in lower case
+    if {_t} contains "sword" or "axe" or "bow" or "crossbow" or "trident" or "mace" or "spear":
+        return "weapon"
+    if {_t} contains "helmet" or "chestplate" or "leggings" or "boots":
+        return "armor"
+    if {_t} contains "pickaxe" or "shovel" or "hoe":
+        return "tool"
+    return ""
+
+function upgGetLevel(it: item) :: number:
+    if {_it} is not set:
+        return 0
+    if {_it} is air:
+        return 0
+    set {_lv} to number data tag "smp:upgrade_lv" of {_it}
+    if {_lv} is not set:
+        return 0
+    return floor(max(0, min({@max-upgrade}, {_lv})))
+
+function upgPlayerBestToolLevel(p: player) :: number:
+    set {_best} to 0
+    loop all items in {_p}'s inventory:
+        set {_cat} to upgItemCategory(loop-item)
+        if {_cat} is "tool" or "weapon":
+            set {_lv} to upgGetLevel(loop-item)
+            if {_lv} > {_best}:
+                set {_best} to {_lv}
+    return {_best}
+
+function upgMaterialType(nextLv: number) :: text:
+    if {_nextLv} <= 100:
+        return "iron_ingot"
+    if {_nextLv} <= 250:
+        return "gold_ingot"
+    if {_nextLv} <= 500:
+        return "diamond"
+    if {_nextLv} <= 800:
+        return "netherite_ingot"
+    return "nether_star"
+
+function upgMaterialName(mat: text) :: text:
+    if {_mat} is "iron_ingot":
+        return "Thỏi Sắt"
+    if {_mat} is "gold_ingot":
+        return "Thỏi Vàng"
+    if {_mat} is "diamond":
+        return "Kim Cương"
+    if {_mat} is "netherite_ingot":
+        return "Thỏi Netherite"
+    return "Sao Nether"
+
+function upgMaterialItem(mat: text, amt: number) :: item:
+    if {_mat} is "iron_ingot":
+        return {_amt} of iron ingot
+    if {_mat} is "gold_ingot":
+        return {_amt} of gold ingot
+    if {_mat} is "diamond":
+        return {_amt} of diamond
+    if {_mat} is "netherite_ingot":
+        return {_amt} of netherite ingot
+    return {_amt} of nether star
+
+function upgMaterialCost(nextLv: number) :: number:
+    if {_nextLv} <= 100:
+        return 1 + floor(({_nextLv} - 1) / 25)
+    if {_nextLv} <= 250:
+        return 1 + floor(({_nextLv} - 101) / 40)
+    if {_nextLv} <= 500:
+        return 1 + floor(({_nextLv} - 251) / 60)
+    if {_nextLv} <= 800:
+        return 1 + floor(({_nextLv} - 501) / 100)
+    return 1 + floor(({_nextLv} - 801) / 100)
+
+function upgMoneyCost(nextLv: number) :: number:
+    return round(250 + ({_nextLv} * 45) + ({_nextLv} * {_nextLv} * 0.45))
+
+function upgApplyLoreAndMeta(it: item, lv: number, cat: text) :: item:
+    set {_res} to {_it}
+    set number data tag "smp:upgrade_lv" of {_res} to {_lv}
+    set {_bonusLine} to ""
+    if {_cat} is "weapon":
+        set {_dmgAdd} to round({_lv} * 0.08 * 10) / 10
+        set {_bonusLine} to "&c• Sát thương bonus: &f+%{_dmgAdd}%"
+    else if {_cat} is "armor":
+        set {_redPct} to round(min(18, {_lv} * 0.018) * 10) / 10
+        set {_bonusLine} to "&b• Giảm sát thương: &f-%{_redPct}%%%/mảnh"
+    else:
+        set {_spdPct} to round({_lv} * 0.12)
+        set {_bonusLine} to "&e• Hiệu suất đào bonus: &f+%{_spdPct}%%%"
+    set line 1 of lore of {_res} to "&6&l✦ Cấp nâng cấp: &e&l+%{_lv}% &7/ {@max-upgrade}"
+    set line 2 of lore of {_res} to {_bonusLine}
+    set line 3 of lore of {_res} to "&8Dùng /ren để tiếp tục nâng cấp"
+    return {_res}
+
+function upgTryUpgradeHand(p: player, steps: number):
+    set {_it} to {_p}'s tool
+    set {_cat} to upgItemCategory({_it})
+    if {_cat} is "":
+        send "{@ren-prefix} &cHãy cầm vũ khí, giáp hoặc công cụ trên tay!" to {_p}
+        stop
+    set {_done} to 0
+    loop {_steps} times:
+        set {_it} to {_p}'s tool
+        set {_cur} to upgGetLevel({_it})
+        if {_cur} >= {@max-upgrade}:
+            if {_done} is 0:
+                send "{@ren-prefix} &eTrang bị đã đạt tối đa &6+{@max-upgrade}&e!" to {_p}
+            exit loop
+        set {_next} to {_cur} + 1
+        set {_mat} to upgMaterialType({_next})
+        set {_amt} to upgMaterialCost({_next})
+        set {_reqItem} to upgMaterialItem({_mat}, {_amt})
+        set {_money} to upgMoneyCost({_next})
+        if {_p}'s inventory does not contain {_reqItem}:
+            if {_done} is 0:
+                send "{@ren-prefix} &cThiếu nguyên liệu! Cần &e%{_amt}%x %upgMaterialName({_mat})%&c." to {_p}
+            exit loop
+        if emTryCharge({_p}, {_money}, "upgrade_fee") is false:
+            if {_done} is 0:
+                send "{@ren-prefix} &cKhông đủ &e%emFormatMoney({_money})%$&c!" to {_p}
+            exit loop
+        remove {_reqItem} from {_p}'s inventory
+        set {_upgraded} to upgApplyLoreAndMeta({_it}, {_next}, {_cat})
+        set {_p}'s tool to {_upgraded}
+        add 1 to {_done}
+        if {_next} is 100 or 250 or 500 or 800 or 999:
+            broadcast "{@ren-prefix} &e%{_p}% &fvừa nâng cấp trang bị chạm mốc &6&l+%{_next}%&f!"
+            play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.2 to all players
+    if {_done} > 0:
+        set {_finalLv} to upgGetLevel({_p}'s tool)
+        play sound "block.anvil.use" with volume 0.9 and pitch 1.1 to {_p}
+        send "{@ren-prefix} &aĐã nâng cấp &e+%{_done}% &alần → hiện tại &6&l+%{_finalLv}%&a!" to {_p}
+        dbLog("upgrade", name of {_p}, "%{_cat}% -> +%{_finalLv}% (+%{_done}%)")
+
+# Áp dụng sức mạnh thực tế từ cấp nâng cấp vũ khí / giáp / công cụ
+on damage with priority high:
+    if attacker is a player:
+        set {_wLv} to upgGetLevel(attacker's tool)
+        if {_wLv} > 0:
+            if upgItemCategory(attacker's tool) is "weapon":
+                add ({_wLv} * 0.04) to damage
+    if victim is a player:
+        set {_totalArmorLv} to upgGetLevel(helmet of victim) + upgGetLevel(chestplate of victim) + upgGetLevel(leggings of victim) + upgGetLevel(boots of victim)
+        if {_totalArmorLv} > 0:
+            # 4 mảnh +999 = ~3996 → tối đa giảm ~45% sát thương nhận vào
+            set {_red} to min(0.45, {_totalArmorLv} * 0.000112)
+            set damage to damage * (1 - {_red})
+
+# Công cụ nâng cấp cao hỗ trợ Haste nhẹ khi cầm
+every 4 seconds:
+    loop all players:
+        set {_t} to loop-player's tool
+        if upgItemCategory({_t}) is "tool":
+            set {_tlv} to upgGetLevel({_t})
+            if {_tlv} >= 400:
+                apply haste 2 to loop-player for 5 seconds
+            else if {_tlv} >= 100:
+                apply haste 1 to loop-player for 5 seconds
+
+function openUpgradeGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@ren-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_it} to {_p}'s tool
+    set {_cat} to upgItemCategory({_it})
+    if {_cat} is "":
+        set slot 13 of {_gui} to 1 of barrier named "&cChưa cầm trang bị hợp lệ" with lore "&7Hãy cầm vũ khí, giáp hoặc công cụ trên tay!"
+    else:
+        set {_cur} to upgGetLevel({_it})
+        set {_next} to min({@max-upgrade}, {_cur} + 1)
+        set {_mat} to upgMaterialType({_next})
+        set {_amt} to upgMaterialCost({_next})
+        set {_money} to upgMoneyCost({_next})
+        set slot 4 of {_gui} to {_it}
+        set slot 11 of {_gui} to 1 of anvil named "&a&lNâng Cấp +1" with lore "&7Hiện tại: &e+%{_cur}% &7→ &a+%{_next}%", "&7Cần: &f%{_amt}%x %upgMaterialName({_mat})% &7+ &e%emFormatMoney({_money})%$", "&8Mốc: Sắt(1-100) | Vàng(101-250) | KC(251-500)", "&8Netherite(501-800) | Sao Nether(801-999)"
+        set slot 13 of {_gui} to 1 of chipped anvil named "&e&lNâng Nhanh +5" with lore "&7Nâng tối đa 5 cấp liên tiếp nếu đủ đồ & tiền"
+        set slot 15 of {_gui} to 1 of nether star named "&6&lNâng Nhanh +10" with lore "&7Nâng tối đa 10 cấp liên tiếp nếu đủ đồ & tiền"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@ren-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            upgTryUpgradeHand(player, 1)
+            openUpgradeGUI(player)
+        else if {_s} is 13:
+            upgTryUpgradeHand(player, 5)
+            openUpgradeGUI(player)
+        else if {_s} is 15:
+            upgTryUpgradeHand(player, 10)
+            openUpgradeGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+command /ren:
+    aliases: /tinhluyen, /nangcap
+    trigger:
+        if sender is a player:
+            openUpgradeGUI(player)
+
+# ============================================================
+# 2. HỆ THỐNG BÙA (/bua) — KHÔNG ĐƯỢC DÙNG ĐỒNG THỜI!
+#    Kích hoạt bùa mới sẽ MẤT NGAY bùa cũ.
+# ============================================================
+function charmName(id: text) :: text:
+    if {_id} is "lv_x2":
+        return "Bùa x2 Điểm LV"
+    if {_id} is "money_x15":
+        return "Bùa x1.5 Tiền"
+    if {_id} is "luck_plus":
+        return "Bùa May Mắn (+50%%)"
+    if {_id} is "shield_death":
+        return "Bùa Hộ Thân (Miễn trừ LV khi chết)"
+    if {_id} is "haste_boost":
+        return "Bùa Đào Nhanh II"
+    return "Không có"
+
+function charmLoadPlayer(uuid: text):
+    set {charm::id::%{_uuid}%} to dbGet("charm", "%{_uuid}%_id", "")
+    set {charm::exp::%{_uuid}%} to dbGetNum("charm", "%{_uuid}%_exp", 0)
+
+function charmSavePlayer(uuid: text):
+    dbSet("charm", "%{_uuid}%_id", {charm::id::%{_uuid}%} ? "")
+    dbSetNum("charm", "%{_uuid}%_exp", {charm::exp::%{_uuid}%} ? 0)
+
+function charmActiveId(p: player) :: text:
+    set {_uuid} to uuid of {_p}
+    set {_id} to {charm::id::%{_uuid}%} ? ""
+    if {_id} is "":
+        return ""
+    set {_exp} to {charm::exp::%{_uuid}%} ? 0
+    if (unix timestamp of now) >= {_exp}:
+        delete {charm::id::%{_uuid}%}
+        delete {charm::exp::%{_uuid}%}
+        charmSavePlayer({_uuid})
+        return ""
+    return {_id}
+
+function charmActivate(p: player, newId: text, durSec: number):
+    set {_uuid} to uuid of {_p}
+    set {_old} to charmActiveId({_p})
+    if {_old} is not "":
+        send "{@bua-prefix} &cĐã thay thế &e%charmName({_old})% &c(bùa cũ đã mất vì không dùng đồng thời)!" to {_p}
+    set {charm::id::%{_uuid}%} to {_newId}
+    set {charm::exp::%{_uuid}%} to (unix timestamp of now) + {_durSec}
+    charmSavePlayer({_uuid})
+    play sound "block.beacon.power_select" with volume 0.9 and pitch 1.25 to {_p}
+    send "{@bua-prefix} &aĐã kích hoạt &d&l%charmName({_newId})% &atrong &e%round({_durSec} / 60)% phút&a!" to {_p}
+
+function charmGetLvXpMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "lv_x2":
+        return 2.0
+    return 1.0
+
+function charmGetMoneyMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "money_x15":
+        return 1.5
+    return 1.0
+
+function charmGetLuckMultiplier(p: player) :: number:
+    if charmActiveId({_p}) is "luck_plus":
+        return 1.5
+    return 1.0
+
+function charmConsumeDeathShield(p: player) :: boolean:
+    if charmActiveId({_p}) is not "shield_death":
+        return false
+    set {_uuid} to uuid of {_p}
+    delete {charm::id::%{_uuid}%}
+    delete {charm::exp::%{_uuid}%}
+    charmSavePlayer({_uuid})
+    return true
+
+every 4 seconds:
+    loop all players:
+        if charmActiveId(loop-player) is "haste_boost":
+            apply haste 2 to loop-player for 5 seconds
+
+on join:
+    charmLoadPlayer(uuid of player)
+
+on load:
+    loop all players:
+        charmLoadPlayer(uuid of loop-player)
+
+function charmBuyAndUse(p: player, id: text, price: number, durSec: number):
+    if emTryCharge({_p}, {_price}, "charm_buy") is false:
+        send "{@bua-prefix} &cBạn không đủ &e%emFormatMoney({_price})%$&c!" to {_p}
+        stop
+    charmActivate({_p}, {_id}, {_durSec})
+
+function openCharmGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@bua-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_cur} to charmActiveId({_p})
+    set {_curTxt} to "&7Không có bùa đang bật"
+    if {_cur} is not "":
+        set {_left} to max(0, round(({charm::exp::%uuid of {_p}%} - (unix timestamp of now)) / 60))
+        set {_curTxt} to "&d%charmName({_cur})% &7(còn ~%{_left}% phút)"
+    set slot 4 of {_gui} to 1 of amethyst shard named "&d&lBùa Đang Dùng" with lore {_curTxt}, "&c⚠ Không dùng đồng thời nhiều bùa!", "&7Dùng bùa mới sẽ mất bùa cũ."
+    set slot 10 of {_gui} to 1 of experience bottle named "&a&lBùa x2 Điểm LV" with lore "&7Giá: &e25.000$ &7• 30 phút", "&e▶ Click để mua & kích hoạt"
+    set slot 11 of {_gui} to 1 of gold ingot named "&6&lBùa x1.5 Tiền" with lore "&7Giá: &e35.000$ &7• 30 phút", "&e▶ Click để mua & kích hoạt"
+    set slot 12 of {_gui} to 1 of emerald named "&2&lBùa May Mắn (+50%%)" with lore "&7Giá: &e30.000$ &7• 30 phút", "&e▶ Click để mua & kích hoạt"
+    set slot 14 of {_gui} to 1 of totem of undying named "&b&lBùa Hộ Thân" with lore "&7Giá: &e40.000$ &7• 60 phút (1 lần chết)", "&7Miễn trừ LV khi tử trận", "&e▶ Click để mua & kích hoạt"
+    set slot 15 of {_gui} to 1 of golden pickaxe named "&e&lBùa Đào Nhanh II" with lore "&7Giá: &e20.000$ &7• 30 phút", "&e▶ Click để mua & kích hoạt"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@bua-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            charmBuyAndUse(player, "lv_x2", 25000, 1800)
+        else if {_s} is 11:
+            charmBuyAndUse(player, "money_x15", 35000, 1800)
+        else if {_s} is 12:
+            charmBuyAndUse(player, "luck_plus", 30000, 1800)
+        else if {_s} is 14:
+            charmBuyAndUse(player, "shield_death", 40000, 3600)
+        else if {_s} is 15:
+            charmBuyAndUse(player, "haste_boost", 20000, 1800)
+        else if {_s} is 26:
+            close inventory of player
+            stop
+        openCharmGUI(player)
+
+on inventory drag:
+    if name of player's current inventory is "{@ren-title}" or "{@bua-title}":
+        cancel event
+
+command /bua:
+    aliases: /charm
+    trigger:
+        if sender is a player:
+            openCharmGUI(player)

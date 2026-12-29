@@ -1,0 +1,70 @@
+# ============================================================
+# BẢNG SCOREBOARD HUD (scoreboard_hud.sk) — SkBee FastBoard
+# - Bật/tắt bằng /scoreboard (/sb)
+# - Hiển thị: LV, Điểm chỉ số, Tiền, Mùa, Ngày x/8, Sự kiện, Bùa đang dùng
+# - Lưu trạng thái bật/tắt vào SQLite
+# ============================================================
+
+options:
+    sb-title: &6&l✦ SMP SERVER ✦
+
+function sbUpdate(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    if {sb::enabled::%{_uuid}%} is false:
+        clear fastboard of {_p}
+        stop
+    set title of fastboard of {_p} to "{@sb-title}"
+    set {_bal} to emFormatShortMoney(balance of {_p})
+    set {_lv} to lvGet({_p})
+    set {_pts} to lvGetPoints({_p})
+    set {_pha} to mod(floor(max(0, {em::day} ? 0)), 8) + 1
+    set {_ev} to emEventDisplayName({em::active} ? "NONE")
+    set {_charm} to charmActiveId({_p})
+    set {_charmTxt} to "&7Không"
+    if {_charm} is not "":
+        set {_charmTxt} to "&d%charmName({_charm})%"
+    set line 1 of fastboard of {_p} to "&8&m------------------"
+    set line 2 of fastboard of {_p} to "&aLV: &e%{_lv}% &7(Điểm: &a%{_pts}%&7)"
+    set line 3 of fastboard of {_p} to "&6Tiền: &e%{_bal}%$"
+    set line 4 of fastboard of {_p} to "&fMùa: %fourSeasonColor()%%fourSeasonName()% &7(%{_pha}%/8)"
+    set line 5 of fastboard of {_p} to "&fSK: &e%{_ev}%"
+    set line 6 of fastboard of {_p} to "&fBùa: %{_charmTxt}%"
+    set line 7 of fastboard of {_p} to "&8&m------------------"
+    set line 8 of fastboard of {_p} to "&7/sukien &8| &7/cho &8| &7/ren"
+
+on join:
+    set {_uuid} to uuid of player
+    set {_raw} to dbGet("sb", {_uuid}, "1")
+    if {_raw} is "0":
+        set {sb::enabled::%{_uuid}%} to false
+    else:
+        set {sb::enabled::%{_uuid}%} to true
+    wait 10 ticks
+    if player is online:
+        sbUpdate(player)
+
+on quit:
+    clear fastboard of player
+
+every 2 seconds:
+    loop all players:
+        sbUpdate(loop-player)
+
+command /scoreboard:
+    aliases: /sb
+    trigger:
+        if sender is not a player:
+            stop
+        set {_uuid} to uuid of player
+        if {sb::enabled::%{_uuid}%} is false:
+            set {sb::enabled::%{_uuid}%} to true
+            dbSet("sb", {_uuid}, "1")
+            send "&a[HUD] Đã bật bảng Scoreboard."
+            sbUpdate(player)
+        else:
+            set {sb::enabled::%{_uuid}%} to false
+            dbSet("sb", {_uuid}, "0")
+            clear fastboard of player
+            send "&7[HUD] Đã tắt bảng Scoreboard."

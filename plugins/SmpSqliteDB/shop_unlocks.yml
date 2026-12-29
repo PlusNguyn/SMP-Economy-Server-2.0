@@ -1,0 +1,458 @@
+enabled: true
+admin-bypass: false
+default-level: 1
+default-require-discovered: true
+xp:
+  buy-rate: 0.03
+  sell-rate: 0.05
+  max-per-transaction: 5000.0
+sets:
+  oak_wood:
+    name: Bộ Gỗ Sồi
+    level: 1
+    require-discovered: true
+    require-keys:
+    - oak_log
+    - oak_wood
+    prefixes:
+    - oak_
+    materials:
+    - stripped_oak_log
+    - stripped_oak_wood
+  spruce_wood:
+    name: Bộ Gỗ Vân Sam
+    level: 3
+    require-discovered: true
+    require-keys:
+    - spruce_log
+    - spruce_wood
+    prefixes:
+    - spruce_
+    materials:
+    - stripped_spruce_log
+    - stripped_spruce_wood
+  birch_wood:
+    name: Bộ Gỗ Bạch Dương
+    level: 6
+    require-discovered: true
+    require-keys:
+    - birch_log
+    - birch_wood
+    prefixes:
+    - birch_
+    materials:
+    - stripped_birch_log
+    - stripped_birch_wood
+  jungle_wood:
+    name: Bộ Gỗ Rừng
+    level: 9
+    require-discovered: true
+    require-keys:
+    - jungle_log
+    - jungle_wood
+    prefixes:
+    - jungle_
+    materials:
+    - stripped_jungle_log
+    - stripped_jungle_wood
+  acacia_wood:
+    name: Bộ Gỗ Keo
+    level: 12
+    require-discovered: true
+    require-keys:
+    - acacia_log
+    - acacia_wood
+    prefixes:
+    - acacia_
+    materials:
+    - stripped_acacia_log
+    - stripped_acacia_wood
+  cherry_wood:
+    name: Bộ Trang Trí Gỗ Anh Đào
+    level: 15
+    require-discovered: true
+    require-keys:
+    - cherry_log
+    - cherry_wood
+    prefixes:
+    - cherry_
+    materials:
+    - stripped_cherry_log
+    - stripped_cherry_wood
+  dark_oak_wood:
+    name: Bộ Gỗ Sồi Sẫm
+    level: 18
+    require-discovered: true
+    require-keys:
+    - dark_oak_log
+    - dark_oak_wood
+    prefixes:
+    - dark_oak_
+    materials:
+    - stripped_dark_oak_log
+    - stripped_dark_oak_wood
+  mangrove_wood:
+    name: Bộ Gỗ Đước
+    level: 22
+    require-discovered: true
+    require-keys:
+    - mangrove_log
+    - mangrove_wood
+    prefixes:
+    - mangrove_
+    materials:
+    - stripped_mangrove_log
+    - stripped_mangrove_wood
+  bamboo_set:
+    name: Bộ Tre
+    level: 25
+    require-discovered: true
+    require-keys:
+    - bamboo
+    - bamboo_block
+    prefixes:
+    - bamboo_
+  pale_oak_wood:
+    name: Bộ Gỗ Sồi Nhạt
+    level: 28
+    require-discovered: true
+    require-keys:
+    - pale_oak_log
+    - pale_oak_wood
+    prefixes:
+    - pale_oak_
+    materials:
+    - stripped_pale_oak_log
+    - stripped_pale_oak_wood
+  stone_basic:
+    name: Bộ Đá Cơ Bản
+    level: 2
+    require-discovered: true
+    require-keys:
+    - cobblestone
+    - stone
+    prefixes:
+    - cobblestone
+    - stone_
+    materials:
+    - stone
+    - smooth_stone
+    - mossy_cobblestone
+    - mossy_stone_bricks
+  granite_diorite_andesite:
+    name: Bộ Đá Hoa Cương / Diorite / Andesite
+    level: 5
+    require-discovered: true
+    require-keys:
+    - granite
+    - diorite
+    - andesite
+    prefixes:
+    - granite
+    - polished_granite
+    - diorite
+    - polished_diorite
+    - andesite
+    - polished_andesite
+  deepslate_set:
+    name: Bộ Đá Sâu (Deepslate)
+    level: 10
+    require-discovered: true
+    require-keys:
+    - cobbled_deepslate
+    - deepslate
+    prefixes:
+    - deepslate
+    - cobbled_deepslate
+    - polished_deepslate
+    - chiseled_deepslate
+    - cracked_deepslate
+  sandstone_set:
+    name: Bộ Đá Cát (Sandstone)
+    level: 11
+    require-discovered: true
+    require-keys:
+    - sand
+    - sandstone
+    prefixes:
+    - sandstone
+    - red_sandstone
+    - smooth_sandstone
+    - cut_sandstone
+    - chiseled_sandstone
+    materials:
+    - sand
+    - red_sand
+  tuff_set:
+    name: Bộ Đá Tuff
+    level: 14
+    require-discovered: true
+    require-keys:
+    - tuff
+    prefixes:
+    - tuff
+    - polished_tuff
+    - chiseled_tuff
+  brick_set:
+    name: Bộ Gạch Nung
+    level: 16
+    require-discovered: true
+    require-keys:
+    - clay_ball
+    - brick
+    prefixes:
+    - brick
+    materials:
+    - clay
+    - clay_ball
+    - mud_bricks
+  farming_basic:
+    name: Bộ Nông Sản Cơ Bản
+    level: 4
+    require-discovered: true
+    require-keys:
+    - wheat
+    - wheat_seeds
+    - carrot
+    - potato
+    materials:
+    - wheat
+    - wheat_seeds
+    - hay_block
+    - bread
+    - carrot
+    - potato
+    - baked_potato
+    - beetroot
+    - beetroot_seeds
+  copper_set:
+    name: Bộ Đồng
+    level: 18
+    require-discovered: true
+    require-keys:
+    - raw_copper
+    - copper_ingot
+    prefixes:
+    - copper_
+    - exposed_copper
+    - weathered_copper
+    - oxidized_copper
+    - waxed_
+    materials:
+    - raw_copper
+    - copper_ingot
+  iron_set:
+    name: Bộ Sắt
+    level: 22
+    require-discovered: true
+    require-keys:
+    - raw_iron
+    - iron_ingot
+    prefixes:
+    - iron_
+    materials:
+    - raw_iron
+    - raw_iron_block
+    - iron_ingot
+    - iron_block
+  glass_set:
+    name: Bộ Thủy Tinh
+    level: 24
+    require-discovered: true
+    require-keys:
+    - sand
+    - glass
+    materials:
+    - glass
+    - glass_pane
+    - tinted_glass
+  wool_set:
+    name: Bộ Len & Thảm
+    level: 20
+    require-discovered: true
+    require-keys:
+    - white_wool
+    - string
+    materials:
+    - white_wool
+    - orange_wool
+    - magenta_wool
+    - light_blue_wool
+    - yellow_wool
+    - lime_wool
+    - pink_wool
+    - gray_wool
+    - light_gray_wool
+    - cyan_wool
+    - purple_wool
+    - blue_wool
+    - brown_wool
+    - green_wool
+    - red_wool
+    - black_wool
+  gold_set:
+    name: Bộ Vàng
+    level: 30
+    require-discovered: true
+    require-keys:
+    - raw_gold
+    - gold_ingot
+    prefixes:
+    - gold_
+    - golden_
+    materials:
+    - raw_gold
+    - raw_gold_block
+    - gold_ingot
+    - gold_block
+  redstone_lapis:
+    name: Bộ Redstone & Lapis
+    level: 32
+    require-discovered: true
+    require-keys:
+    - redstone
+    - lapis_lazuli
+    prefixes:
+    - redstone
+    - lapis_
+    materials:
+    - repeater
+    - comparator
+    - observer
+    - piston
+    - sticky_piston
+    - hopper
+    - dropper
+    - dispenser
+  quartz_set:
+    name: Bộ Thạch Anh Nether
+    level: 40
+    require-discovered: true
+    require-keys:
+    - quartz
+    prefixes:
+    - quartz
+    - smooth_quartz
+    - chiseled_quartz
+    materials:
+    - quartz_block
+    - nether_quartz_ore
+  crimson_wood:
+    name: Bộ Gỗ Đỏ Nether (Crimson)
+    level: 45
+    require-discovered: true
+    require-keys:
+    - crimson_stem
+    - crimson_hyphae
+    prefixes:
+    - crimson_
+    materials:
+    - stripped_crimson_stem
+    - stripped_crimson_hyphae
+  warped_wood:
+    name: Bộ Gỗ Xanh Nether (Warped)
+    level: 50
+    require-discovered: true
+    require-keys:
+    - warped_stem
+    - warped_hyphae
+    prefixes:
+    - warped_
+    materials:
+    - stripped_warped_stem
+    - stripped_warped_hyphae
+  blackstone_basalt:
+    name: Bộ Đá Đen & Basalt
+    level: 48
+    require-discovered: true
+    require-keys:
+    - blackstone
+    - basalt
+    prefixes:
+    - blackstone
+    - polished_blackstone
+    - chiseled_polished_blackstone
+    - basalt
+    - polished_basalt
+    - smooth_basalt
+  prismarine_set:
+    name: Bộ Hải Thạch (Prismarine)
+    level: 52
+    require-discovered: true
+    require-keys:
+    - prismarine_shard
+    - prismarine
+    prefixes:
+    - prismarine
+    materials:
+    - sea_lantern
+    - dark_prismarine
+  diamond_set:
+    name: Bộ Kim Cương
+    level: 55
+    require-discovered: true
+    require-keys:
+    - diamond
+    prefixes:
+    - diamond_
+    materials:
+    - diamond
+    - diamond_block
+  obsidian_set:
+    name: Bộ Hắc Diện Thạch
+    level: 60
+    require-discovered: true
+    require-keys:
+    - obsidian
+    materials:
+    - obsidian
+    - crying_obsidian
+    - ender_chest
+  end_set:
+    name: Bộ The End & Purpur
+    level: 75
+    require-discovered: true
+    require-keys:
+    - end_stone
+    - purpur_block
+    - shulker_shell
+    prefixes:
+    - end_stone
+    - purpur_
+    - shulker_
+    materials:
+    - ender_pearl
+    - ender_eye
+    - end_rod
+    - chorus_fruit
+  netherite_set:
+    name: Bộ Netherite
+    level: 90
+    require-discovered: true
+    require-keys:
+    - ancient_debris
+    - netherite_ingot
+    - netherite_scrap
+    prefixes:
+    - netherite_
+    materials:
+    - ancient_debris
+    - netherite_scrap
+    - netherite_ingot
+    - netherite_block
+  legendary_items:
+    name: Vật Phẩm Huyền Thoại
+    level: 120
+    require-discovered: true
+    require-keys:
+    - nether_star
+    - elytra
+    - beacon
+    materials:
+    - nether_star
+    - beacon
+    - elytra
+    - mace
+    - heavy_core
+    - totem_of_undying
+    - enchanted_golden_apple

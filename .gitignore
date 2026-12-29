@@ -1,0 +1,41 @@
+# Minecraft / Paper runtime & large binaries
+world/
+world_nether/
+world_the_end/
+backup_spawn_world/
+libraries/
+cache/
+versions/
+logs/
+.paper/
+crash-reports/
+server.jar
+*.log
+*.log.gz
+
+# Runtime state & databases
+*.db
+*.db-wal
+*.db-shm
+usercache.json
+banned-ips.json
+banned-players.json
+ops.json
+whitelist.json
+server.properties
+eula.txt
+wepif.yml
+
+# Build outputs
+tools/SmpSqliteDB/build/
+
+# Ignore third-party plugins, track only custom scripts & configs
+plugins/*
+!plugins/SmpSqliteDB.jar
+!plugins/SmpSqliteDB/
+plugins/SmpSqliteDB/*
+!plugins/SmpSqliteDB/shop_unlocks.yml
+!plugins/Skript/
+plugins/Skript/*
+!plugins/Skript/scripts/
+plugins/Skript/scripts/-examples/

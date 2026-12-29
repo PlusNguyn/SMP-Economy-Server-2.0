@@ -1,0 +1,486 @@
+# ============================================================
+# BOSS ĐÊM, SÀN ĐẦU TƯ (3 MÃ) & BÁN NHANH (boss_market_sell.sk)
+# - Boss Đêm: gộp quỹ thưởng tiền của Thần Tài cũ + scale HP/DMG theo số player online
+# - Sàn Đầu Tư (/sandautu, /dautu, /ck): mở cuối mùa (1 ngày), chỉ 3 mã
+# - Bán Nhanh (/bannhanh): mở khóa LV cao + công cụ mạnh, chỉ bán khi > 1 stack (>64 cùng loại)
+# ============================================================
+
+options:
+    # Boss Đêm (scale theo số người online)
+    boss-base-hp: 350
+    boss-hp-per-player: 260
+    boss-max-hp: 5000
+    boss-base-dmg: 10
+    boss-dmg-per-player: 1.8
+    boss-max-dmg: 38
+    boss-base-pot: 80000
+    boss-pot-per-player: 25000
+    boss-kill-bonus: 15000
+    # Sàn Đầu Tư (chỉ 3 mã, mở 1 ngày cuối mùa)
+    dt-title: &6&l✦ SÀN ĐẦU TƯ CUỐI MÙA (3 MÃ) ✦
+    dt-buy-fee-pct: 1
+    dt-sell-tax-pct: 2
+    dt-max-shares: 1000
+    dt-tick-seconds: 60
+    # Bán Nhanh
+    bh-title: &2&l✦ BÁN NHANH (> 1 STACK) ✦
+    bh-min-lv: 30
+    bh-min-tool-upg: 10
+
+# ============================================================
+# 1. BOSS ĐÊM (GỘP THẦN TÀI + SCALE HP/DMG THEO SỐ PLAYER)
+# ============================================================
+function emNightBossAlive() :: boolean:
+    if {nb::boss} is set:
+        if {nb::boss} is alive:
+            return true
+    return false
+
+function cleanupNightBoss():
+    emForceLoadClear("nightboss_main")
+    if {nb::boss} is set:
+        delete {nb::boss}
+    delete boss bar with id "survival_events:boss"
+    delete {nb::boss}
+    delete {nb::boss-uuid}
+    delete {nb::pot}
+    delete {nb::dmg::*}
+    delete {nb::names::*}
+    delete {nb::max-hp}
+    delete {nb::cur-dmg}
+    delete {nb::next-true-hit}
+
+function spawnNightBoss(w: world):
+    if {_w} is not set:
+        stop
+    set {_online} to max(1, amount of all players in {_w})
+    if {_online} <= 0:
+        stop
+    cleanupNightBoss()
+    set {_target} to a random player out of all players in {_w}
+    set {_loc} to emFindRandomGroundLoc({_target}, 24)
+    set {_hp} to min({@boss-max-hp}, round({@boss-base-hp} + (({_online} - 1) * {@boss-hp-per-player})))
+    set {_dmg} to min({@boss-max-dmg}, round({@boss-base-dmg} + (({_online} - 1) * {@boss-dmg-per-player})))
+    set {_pot} to round({@boss-base-pot} + (({_online} - 1) * {@boss-pot-per-player}))
+    spawn a zombie at {_loc}
+    set {_boss} to last spawned entity
+    if {_boss} is not set:
+        stop
+    set {_id} to uuid of {_boss}
+    set {nb::boss} to {_boss}
+    set {nb::boss-uuid} to {_id}
+    set {nb::max-hp} to {_hp}
+    set {nb::cur-dmg} to {_dmg}
+    set {nb::pot} to {_pot}
+    set {nb::next-true-hit} to (unix timestamp of now) + 10
+    set persistent data tag "smp:nightboss" of {_boss} to "1"
+    set display name of {_boss} to "&4&l☠ CHÚA TỂ BÓNG ĐÊM &7(%{_hp}% HP • Quỹ %emFormatShortMoney({_pot})%$)"
+    set max health of {_boss} to {_hp}
+    set health of {_boss} to {_hp}
+    equip {_boss} with unbreakable netherite helmet
+    equip {_boss} with unbreakable netherite chestplate
+    equip {_boss} with unbreakable netherite leggings
+    equip {_boss} with unbreakable netherite boots
+    set tool of {_boss} to unbreakable netherite axe
+    execute console command "minecraft:attribute %{_id}% minecraft:scale base set 2.0"
+    execute console command "minecraft:attribute %{_id}% minecraft:attack_damage base set %{_dmg}%"
+    execute console command "minecraft:attribute %{_id}% minecraft:movement_speed base set 0.24"
+    execute console command "minecraft:attribute %{_id}% minecraft:knockback_resistance base set 0.85"
+    execute console command "minecraft:data merge entity %{_id}% {PersistenceRequired:1b,CanPickUpLoot:0b,InWaterTime:-1,DrownedConversionTime:-1}"
+    execute console command "minecraft:bossbar add survival_events:boss {text:""☠ Chúa Tể Bóng Đêm (Quỹ %emFormatShortMoney({_pot})%$) ☠"",color:""red""}"
+    execute console command "minecraft:bossbar set survival_events:boss max %{_hp}%"
+    execute console command "minecraft:bossbar set survival_events:boss value %{_hp}%"
+    execute console command "minecraft:bossbar set survival_events:boss players @a"
+    emForceLoadUpdate("nightboss_main", {_loc})
+    strike lightning effect at {_loc}
+    broadcast "&4[Boss Đêm] &cXuất hiện gần &e%{_target}% &7(X:%round(x-coordinate of {_loc})% Y:%round(y-coordinate of {_loc})% Z:%round(z-coordinate of {_loc})%) &8| &fOnline: &e%{_online}% &8| &cHP: %{_hp}% &8| &6DMG: %{_dmg}% &8| &aQuỹ thưởng: %emFormatMoney({_pot})%$"
+
+on damage with priority monitor:
+    if event is cancelled:
+        stop
+    if {nb::boss-uuid} is not set:
+        stop
+    if uuid of victim is not {nb::boss-uuid}:
+        stop
+    set {_att} to attacker
+    if {_att} is a projectile:
+        set {_att} to shooter of {_att}
+    if {_att} is a player:
+        set {_dmg} to min(final damage, health of victim) * 2
+        set {_au} to uuid of {_att}
+        add {_dmg} to {nb::dmg::%{_au}%}
+        set {nb::names::%{_au}%} to name of {_att}
+    wait 1 tick
+    if {nb::boss} is alive:
+        set {_hp} to round(health of {nb::boss})
+        execute console command "minecraft:bossbar set survival_events:boss value %{_hp}%"
+        emForceLoadUpdate("nightboss_main", location of {nb::boss})
+
+on death:
+    if {nb::boss-uuid} is not set:
+        stop
+    if uuid of victim is not {nb::boss-uuid}:
+        stop
+    set {_pot} to {nb::pot} ? {@boss-base-pot}
+    set {_totalDmg} to 0
+    loop {nb::dmg::*}:
+        add loop-value to {_totalDmg}
+    if {_totalDmg} > 0:
+        broadcast "&4══════════════════════════════════════════════════"
+        broadcast "&6&l★ BOSS ĐÊM ĐÃ BỊ HẠ GỤC! ★"
+        broadcast "&eChia quỹ thưởng &a%emFormatMoney({_pot})%$ &etheo %% sát thương (đã gộp Thần Tài):"
+        loop {nb::dmg::*}:
+            set {_u} to loop-index
+            set {_share} to loop-value / {_totalDmg}
+            set {_payout} to round({_pot} * {_share})
+            if {_payout} > 0:
+                set {_op} to {_u} parsed as offline player
+                emGiveMoney({_op}, {_payout}, "nightboss_pot")
+                broadcast "&7• &e%{nb::names::%{_u}%}% &f(%round({_share} * 100)%%% DMG) → &a+%emFormatMoney({_payout})%$"
+        set {_killer} to attacker
+        if {_killer} is a projectile:
+            set {_killer} to shooter of {_killer}
+        if {_killer} is a player:
+            emGiveMoney({_killer}, {@boss-kill-bonus}, "nightboss_kill")
+            broadcast "&6• Kết liễu: &e%{_killer}% &a+%emFormatMoney({@boss-kill-bonus})%$"
+        broadcast "&4══════════════════════════════════════════════════"
+    play sound "ui.toast.challenge_complete" with volume 1.0 and pitch 1.0 to all players
+    cleanupNightBoss()
+
+every 2 seconds:
+    if emNightBossAlive() is false:
+        stop
+    if (unix timestamp of now) >= ({nb::next-true-hit} ? 0):
+        set {nb::next-true-hit} to (unix timestamp of now) + 10
+        loop all players in radius 10 around location of {nb::boss}:
+            if gamemode of loop-player is survival or adventure:
+                set {_raw} to ({nb::cur-dmg} ? 10) / 2
+                set {_cap} to (max health of loop-player) * 0.4
+                set {_hit} to min({_raw}, {_cap})
+                set {_newHp} to (health of loop-player) - {_hit}
+                if {_newHp} <= 0:
+                    kill loop-player
+                else:
+                    set health of loop-player to {_newHp}
+                send action bar "&4☠ Boss Đêm đánh xuyên giáp!" to loop-player
+                exit loop
+
+on unload:
+    delete boss bar with id "survival_events:boss"
+    if {nb::boss} is set:
+        delete {nb::boss}
+
+command /bossdem [<text>]:
+    aliases: /nightboss
+    trigger:
+        if arg-1 is "spawn":
+            if sender does not have permission "eventmanager.admin":
+                send "&cBạn không có quyền!"
+                stop
+            spawnNightBoss(emWorld())
+            stop
+        if arg-1 is "kill":
+            if sender does not have permission "eventmanager.admin":
+                send "&cBạn không có quyền!"
+                stop
+            cleanupNightBoss()
+            send "&aĐã xóa Boss Đêm."
+            stop
+        if emNightBossAlive() is true:
+            send "&4[Boss Đêm] &cĐang sống! Quỹ thưởng: &a%emFormatMoney({nb::pot})%$ &7| HP tối đa: &e%{nb::max-hp}% &7| DMG: &c%{nb::cur-dmg}%"
+        else:
+            send "&7[Boss Đêm] Hiện chưa xuất hiện (tự gọi vào đêm Pha 4)."
+
+# ============================================================
+# 2. SÀN ĐẦU TƯ — CHỈ 3 MÃ, MỞ CUỐI MÙA, GIỚI HẠN 1 NGÀY
+# ============================================================
+function dtCodes() :: texts:
+    return "KHOANG", "NONG" and "THUY"
+
+function dtName(code: text) :: text:
+    if {_code} is "KHOANG":
+        return "Khoáng Sản"
+    if {_code} is "NONG":
+        return "Nông Nghiệp"
+    return "Thủy Sản"
+
+function dtBasePrice(code: text) :: number:
+    if {_code} is "KHOANG":
+        return 1000
+    if {_code} is "NONG":
+        return 800
+    return 1200
+
+function dtIcon(code: text) :: item:
+    if {_code} is "KHOANG":
+        return 1 of diamond
+    if {_code} is "NONG":
+        return 1 of wheat
+    return 1 of cod
+
+function dtLoadState():
+    set {dt::open} to false
+    if dbGet("dt", "open", "0") is "1":
+        set {dt::open} to true
+    set {dt::opened-day} to dbGetNum("dt", "opened_day", -1)
+    loop dtCodes():
+        set {_c} to loop-value
+        set {dt::price::%{_c}%} to dbGetNum("dt", "price_%{_c}%", dtBasePrice({_c}))
+
+function dtSavePrices():
+    set {_openTxt} to "0"
+    if {dt::open} is true:
+        set {_openTxt} to "1"
+    dbSet("dt", "open", {_openTxt})
+    dbSetNum("dt", "opened_day", {dt::opened-day} ? -1)
+    loop dtCodes():
+        set {_c} to loop-value
+        dbSetNum("dt", "price_%{_c}%", {dt::price::%{_c}%} ? dtBasePrice({_c}))
+
+function dtOpenMarketDay():
+    set {dt::open} to true
+    set {dt::manual} to false
+    set {dt::opened-day} to {em::day}
+    loop dtCodes():
+        set {_c} to loop-value
+        set {dt::price::%{_c}%} to dtBasePrice({_c})
+    dtSavePrices()
+    broadcast "&6══════════════════════════════════════════════════"
+    broadcast "&e&l✦ SÀN ĐẦU TƯ CUỐI MÙA ĐÃ MỞ (1 NGÀY DUY NHẤT)! ✦"
+    broadcast "&fChỉ 3 mã: &bKHOANG &7| &aNONG &7| &3THUY &8• Gõ &e/sandautu"
+    broadcast "&6══════════════════════════════════════════════════"
+
+function dtForceOpen():
+    set {dt::open} to true
+    set {dt::manual} to true
+    set {dt::opened-day} to {em::day}
+    loop dtCodes():
+        set {_c} to loop-value
+        if {dt::price::%{_c}%} is not set:
+            set {dt::price::%{_c}%} to dtBasePrice({_c})
+    dtSavePrices()
+
+function dtTickPrices():
+    if {dt::open} is not true:
+        stop
+    loop dtCodes():
+        set {_c} to loop-value
+        set {_base} to dtBasePrice({_c})
+        set {_cur} to {dt::price::%{_c}%} ? {_base}
+        set {_pct} to (random number between -6 and 6) / 100
+        set {_next} to round(max({_base} * 0.5, min({_base} * 2.0, {_cur} * (1 + {_pct}))))
+        set {dt::price::%{_c}%} to {_next}
+    dtSavePrices()
+    broadcast "&6[Sàn Đầu Tư] &7Đã cập nhật giá 3 mã — &bKHOANG: &e%{dt::price::KHOANG}%$ &8| &aNONG: &e%{dt::price::NONG}%$ &8| &3THUY: &e%{dt::price::THUY}%$"
+
+function dtCloseAndSettle():
+    if {dt::open} is not true:
+        stop
+    set {dt::open} to false
+    set {dt::manual} to false
+    broadcast "&6[Sàn Đầu Tư] &cĐã đóng phiên cuối mùa! Tự động tất toán toàn bộ cổ phần (miễn thuế)."
+    loop sqlite keys in "dt_hold":
+        set {_k} to loop-value
+        set {_parts::*} to {_k} split at "_"
+        set {_u} to {_parts::1}
+        set {_c} to {_parts::2}
+        set {_shares} to dbGetNum("dt_hold", {_k}, 0)
+        if {_shares} > 0:
+            set {_price} to {dt::price::%{_c}%} ? dtBasePrice({_c})
+            set {_payout} to round({_shares} * {_price})
+            set {_op} to {_u} parsed as offline player
+            emGiveMoney({_op}, {_payout}, "sandautu_settle")
+            dbDel("dt_hold", {_k})
+    dtSavePrices()
+
+every {@dt-tick-seconds} seconds:
+    if {dt::open} is true:
+        if amount of all players > 0:
+            dtTickPrices()
+
+on load:
+    dtLoadState()
+
+function dtTrade(p: player, code: text, isBuy: boolean, qty: number):
+    if {dt::open} is not true:
+        send "&6[Sàn Đầu Tư] &cSàn chỉ mở vào ngày cuối mùa (1 ngày duy nhất)!" to {_p}
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_key} to "%{_uuid}%_%{_code}%"
+    set {_curShares} to dbGetNum("dt_hold", {_key}, 0)
+    set {_price} to {dt::price::%{_code}%} ? dtBasePrice({_code})
+    if {_isBuy} is true:
+        if {_curShares} + {_qty} > {@dt-max-shares}:
+            send "&6[Sàn Đầu Tư] &cVượt giới hạn tối đa {@dt-max-shares} CP/mã!" to {_p}
+            stop
+        set {_cost} to round({_price} * {_qty} * (1 + ({@dt-buy-fee-pct} / 100)))
+        if emTryCharge({_p}, {_cost}, "sandautu_buy") is false:
+            send "&6[Sàn Đầu Tư] &cKhông đủ &e%emFormatMoney({_cost})%$&c!" to {_p}
+            stop
+        dbSetNum("dt_hold", {_key}, {_curShares} + {_qty})
+        send "&6[Sàn Đầu Tư] &aĐã mua &e%{_qty}% %{_code}% &7(-%emFormatMoney({_cost})%$)" to {_p}
+    else:
+        if {_curShares} < {_qty}:
+            send "&6[Sàn Đầu Tư] &cBạn chỉ đang giữ &e%{_curShares}% &cmã %{_code}%!" to {_p}
+            stop
+        set {_gain} to round({_price} * {_qty} * (1 - ({@dt-sell-tax-pct} / 100)))
+        dbSetNum("dt_hold", {_key}, {_curShares} - {_qty})
+        emGiveMoney({_p}, {_gain}, "sandautu_sell")
+        send "&6[Sàn Đầu Tư] &eĐã bán &f%{_qty}% %{_code}% &7(+%emFormatMoney({_gain})%$)" to {_p}
+
+function openDauTuGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@dt-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_st} to "&cĐANG ĐÓNG (mở 1 ngày cuối mùa)"
+    if {dt::open} is true:
+        set {_st} to "&aĐANG MỞ (giới hạn 1 ngày)"
+    set slot 4 of {_gui} to 1 of clock named "&e&lTrạng Thái: %{_st}%" with lore "&7Phí mua: &f{@dt-buy-fee-pct}%% &8| &7Thuế bán: &f{@dt-sell-tax-pct}%%", "&7Click trái: Mua 10 | Click phải: Bán 10"
+    set {_uuid} to uuid of {_p}
+    set {_slots::*} to 11, 13 and 15
+    set {_idx} to 1
+    loop dtCodes():
+        set {_c} to loop-value
+        set {_s} to {_slots::%{_idx}%}
+        set {_pr} to {dt::price::%{_c}%} ? dtBasePrice({_c})
+        set {_hold} to dbGetNum("dt_hold", "%{_uuid}%_%{_c}%", 0)
+        set slot {_s} of {_gui} to dtIcon({_c}) named "&6&l%{_c}% &7(%dtName({_c})%)" with lore "&7Giá hiện tại: &e%emFormatMoney({_pr})%$", "&7Đang giữ: &a%{_hold}% / {@dt-max-shares}", "&a▶ Chuột trái: Mua 10", "&c▶ Chuột phải: Bán 10"
+        add 1 to {_idx}
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@dt-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        set {_code} to ""
+        if {_s} is 11:
+            set {_code} to "KHOANG"
+        else if {_s} is 13:
+            set {_code} to "NONG"
+        else if {_s} is 15:
+            set {_code} to "THUY"
+        else if {_s} is 26:
+            close inventory of player
+            stop
+        if {_code} is not "":
+            if click type is right mouse button:
+                dtTrade(player, {_code}, false, 10)
+            else:
+                dtTrade(player, {_code}, true, 10)
+            openDauTuGUI(player)
+
+command /sandautu [<text>]:
+    aliases: /dautu, /ck, /chungkhoan
+    trigger:
+        if arg-1 is "open":
+            if sender has permission "eventmanager.admin":
+                dtForceOpen()
+                send "&aĐã mở Sàn Đầu Tư (test)."
+            stop
+        if arg-1 is "close":
+            if sender has permission "eventmanager.admin":
+                dtCloseAndSettle()
+                send "&aĐã đóng và tất toán Sàn Đầu Tư."
+            stop
+        if sender is a player:
+            openDauTuGUI(player)
+
+# ============================================================
+# 3. BÁN NHANH (/bannhanh)
+#    Mở khóa khi LV cao + có công cụ mạnh
+#    CHỈ bán khi có quá 1 stack (> 64) cùng loại!
+# ============================================================
+function bhOnNewGameDay():
+    # Chỗ dự phòng cho reset hạn mức ngày nếu cần
+    stop
+
+function bhHasStrongTool(p: player) :: boolean:
+    if upgPlayerBestToolLevel({_p}) >= {@bh-min-tool-upg}:
+        return true
+    loop all items in {_p}'s inventory:
+        set {_t} to "%type of loop-item%" in lower case
+        if {_t} contains "netherite_pickaxe" or "netherite_axe" or "netherite_shovel" or "diamond_pickaxe" or "netherite pickaxe" or "netherite axe" or "netherite shovel" or "diamond pickaxe":
+            return true
+    return false
+
+function bhIsUnlocked(p: player) :: boolean:
+    if lvGet({_p}) < {@bh-min-lv}:
+        return false
+    if bhHasStrongTool({_p}) is false:
+        return false
+    return true
+
+function bhUnitPrice(it: item) :: number:
+    if {_it} is cobblestone or stone or deepslate or cobbled deepslate or dirt or netherrack or basalt or blackstone or diorite or andesite or granite or tuff:
+        return 0.6
+    if {_it} is gravel or sand:
+        return 1
+    if {_it} is coal or raw copper:
+        return 4
+    if {_it} is redstone or lapis lazuli:
+        return 6
+    if {_it} is raw iron or quartz:
+        return 9
+    if {_it} is raw gold:
+        return 15
+    return 0
+
+function bhSellExcessStacks(p: player):
+    if bhIsUnlocked({_p}) is false:
+        send "&a[Bán Nhanh] &cChưa mở khóa! Yêu cầu: &eLV >= {@bh-min-lv} &cvà có &ecông cụ mạnh (Kim Cương/Netherite hoặc nâng cấp >= +{@bh-min-tool-upg})&c." to {_p}
+        stop
+    set {_totalSold} to 0
+    set {_totalMoney} to 0
+    set {_types::*} to cobblestone, stone, deepslate, cobbled deepslate, dirt, netherrack, basalt, blackstone, diorite, andesite, granite, tuff, gravel, sand, coal, raw copper, redstone, lapis lazuli, raw iron, quartz and raw gold
+    loop {_types::*}:
+        set {_mat} to loop-value
+        set {_cnt} to amount of {_mat} in {_p}'s inventory
+        if {_cnt} > 64:
+            set {_sellAmt} to {_cnt} - 64
+            set {_price} to bhUnitPrice({_mat}) * {_sellAmt}
+            remove {_sellAmt} of {_mat} from {_p}'s inventory
+            add {_sellAmt} to {_totalSold}
+            add {_price} to {_totalMoney}
+    if {_totalSold} > 0:
+        set {_totalMoney} to round({_totalMoney})
+        emGiveMoney({_p}, {_totalMoney}, "bannhanh_sell")
+        send "&a[Bán Nhanh] &fĐã bán phần dư &e%{_totalSold}% &fvật phẩm (giữ lại đúng 1 stack/loại) → &a+%emFormatMoney({_totalMoney})%$&f!" to {_p}
+        play sound "entity.experience_orb.pickup" with volume 0.8 and pitch 1.3 to {_p}
+    else:
+        send "&a[Bán Nhanh] &7Không có loại vật phẩm nào vượt quá 1 stack (>64) để bán." to {_p}
+
+command /bannhanh:
+    aliases: /autosell
+    trigger:
+        if sender is not a player:
+            stop
+        set {_gui} to chest inventory with 3 rows named "{@bh-title}"
+        loop integers from 0 to 26:
+            set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+        set {_lvOk} to "&c✖ LV %lvGet(player)%/{@bh-min-lv}"
+        if lvGet(player) >= {@bh-min-lv}:
+            set {_lvOk} to "&a✔ LV %lvGet(player)%/{@bh-min-lv}"
+        set {_toolOk} to "&c✖ Chưa có công cụ mạnh (KC/Netherite/+{@bh-min-tool-upg})"
+        if bhHasStrongTool(player) is true:
+            set {_toolOk} to "&a✔ Đã có công cụ mạnh"
+        set slot 13 of {_gui} to 1 of golden pickaxe named "&a&lBán Nhanh Phần Dư (> 1 Stack)" with lore {_lvOk}, {_toolOk}, "&7Chỉ bán khi có > 64 item cùng loại", "&7(Luôn giữ lại 64 item trong túi!)", "&e▶ Click để bán ngay"
+        set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+        open {_gui} to player
+
+on inventory click:
+    if name of player's current inventory is "{@bh-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        if index of event-slot is 13:
+            bhSellExcessStacks(player)
+            close inventory of player
+        else if index of event-slot is 26:
+            close inventory of player
+
+on inventory drag:
+    if name of player's current inventory is "{@dt-title}" or "{@bh-title}":
+        cancel event

@@ -1,0 +1,378 @@
+# ============================================================
+# CORE & SQLITE STORAGE BRIDGE (core_sqlite.sk)
+# Hệ thống SMP v2 — Skript 2.17.2 + SkBee 3.26.0 + SmpSqliteDB
+# - Lưu trữ biến số quan trọng trực tiếp vào SQLite (plugins/SmpSqliteDB/smp_data.db)
+# - Cung cấp helper dùng chung: world, kinh tế, cộng điểm LV, chống AFK, tìm đất liền
+# ============================================================
+
+options:
+    em-world: world
+    em-dimension: minecraft:overworld
+    em-prefix: &6[SMP]&r
+    em-chat-broadcast: true
+    em-eco-log-min: 500
+    em-homqua-pot-cap: 1500000
+
+# ============================================================
+# 1. SQLITE WRAPPERS (SmpSqliteDB)
+# ============================================================
+function dbSet(ns: text, key: text, val: text):
+    set sqlite value {_key} in {_ns} to {_val}
+
+function dbSetNum(ns: text, key: text, val: number):
+    set sqlite value {_key} in {_ns} to "%{_val}%"
+
+function dbGet(ns: text, key: text, fallback: text = "") :: text:
+    set {_v} to sqlite value {_key} in {_ns}
+    if {_v} is not set:
+        return {_fallback}
+    return {_v}
+
+function dbGetNum(ns: text, key: text, fallback: number = 0) :: number:
+    set {_raw} to sqlite value {_key} in {_ns}
+    if {_raw} is not set:
+        return {_fallback}
+    set {_n} to {_raw} parsed as number
+    if {_n} is not set:
+        return {_fallback}
+    return {_n}
+
+function dbDel(ns: text, key: text):
+    delete sqlite value {_key} in {_ns}
+
+function dbLog(cat: text, actor: text, detail: text):
+    log sqlite event {_cat} actor {_actor} detail {_detail}
+
+# ============================================================
+# 2. WORLD, TIME & FORMATTING HELPERS
+# ============================================================
+function emWorldName() :: text:
+    return "{@em-world}"
+
+function emWorld() :: world:
+    return world("{@em-world}")
+
+function emWorldDimension(w: world) :: text:
+    if {_w} is not set:
+        return "{@em-dimension}"
+    set {_wn} to name of {_w}
+    if {_wn} is "{@em-world}":
+        return "{@em-dimension}"
+    if environment of {_w} is nether:
+        return "minecraft:the_nether"
+    if environment of {_w} is the end:
+        return "minecraft:the_end"
+    return "minecraft:%{_wn}%"
+
+function emFormatMoney(n: number) :: text:
+    set {_val} to round(max(0, {_n}))
+    if {_val} < 1000:
+        return "%{_val}%"
+    set {_res} to ""
+    while {_val} >= 1000:
+        set {_grp} to mod({_val}, 1000)
+        set {_val} to floor({_val} / 1000)
+        if {_grp} < 10:
+            set {_grpTxt} to "00%{_grp}%"
+        else if {_grp} < 100:
+            set {_grpTxt} to "0%{_grp}%"
+        else:
+            set {_grpTxt} to "%{_grp}%"
+        if {_res} is "":
+            set {_res} to {_grpTxt}
+        else:
+            set {_res} to "%{_grpTxt}%.%{_res}%"
+    return "%{_val}%.%{_res}%"
+
+function emFormatShortMoney(n: number) :: text:
+    set {_v} to max(0, {_n})
+    if {_v} >= 1000000000:
+        return "%round({_v} / 100000000) / 10%B"
+    if {_v} >= 1000000:
+        return "%round({_v} / 100000) / 10%M"
+    if {_v} >= 1000:
+        return "%round({_v} / 100) / 10%K"
+    return "%round({_v})%"
+
+function emTimeToTicks(t: time) :: number:
+    set {_clock::*} to "%{_t}%" split at ":"
+    set {_h} to ({_clock::1} parsed as number) ? 0
+    set {_m} to ({_clock::2} parsed as number) ? 0
+    set {_ticks} to round((({_h} * 60 + {_m}) * 1000 / 60) - 6000)
+    if {_ticks} < 0:
+        add 24000 to {_ticks}
+    return mod({_ticks}, 24000)
+
+function emPhaseFromTime(t: time) :: text:
+    set {_ticks} to emTimeToTicks({_t})
+    if {_ticks} < 12000:
+        return "DAY"
+    if {_ticks} < 13000:
+        return "DUSK"
+    return "NIGHT"
+
+function emBroadcast(t: text):
+    set {_enabled} to {@em-chat-broadcast}
+    if {_enabled} is true:
+        broadcast "{@em-prefix} %{_t}%"
+
+function emRawBroadcast(t: text):
+    set {_enabled} to {@em-chat-broadcast}
+    if {_enabled} is true:
+        broadcast {_t}
+
+function emPickVariant(key: text, pool: texts) :: text:
+    set {_candidates::*} to {_pool::*}
+    if {em::last-var::%{_key}%} is set:
+        remove {em::last-var::%{_key}%} from {_candidates::*}
+    if size of {_candidates::*} <= 0:
+        set {_candidates::*} to {_pool::*}
+    set {_pick} to a random element out of {_candidates::*}
+    set {em::last-var::%{_key}%} to {_pick}
+    return {_pick}
+
+# ============================================================
+# 3. ECONOMY, AUDIT LOG & LEVEL XP HOOK
+# ============================================================
+function emLogEco(p: offline player, dir: text, amount: number, source: text):
+    if {_amount} <= 0:
+        stop
+    if {_dir} is "IN":
+        add {_amount} to {em::eco-in::%{_source}%}
+    else if {_dir} is "OUT":
+        add {_amount} to {em::eco-out::%{_source}%}
+    if {_amount} < {@em-eco-log-min}:
+        stop
+    set {_pname} to name of {_p}
+    if {_pname} is not set:
+        set {_pname} to "unknown"
+    dbLog("eco", {_pname}, "%{_dir}% | %{_source}% | %round({_amount})%")
+
+function emAddMysteryPot(amount: number) :: number:
+    if {_amount} <= 0:
+        return 0
+    set {_cur} to ({homqua::pot} ? 0) + ({homqua::next_pot} ? 0)
+    set {_room} to max(0, {@em-homqua-pot-cap} - {_cur})
+    set {_add} to min({_amount}, {_room})
+    if {_add} > 0:
+        add {_add} to {homqua::next_pot}
+        dbSetNum("homqua", "next_pot", {homqua::next_pot})
+    return {_add}
+
+function emTryCharge(p: player, amount: number, source: text) :: boolean:
+    if {_p} is not online:
+        return false
+    if {_amount} < 0:
+        return false
+    if {_amount} is 0:
+        return true
+    set {_before} to balance of {_p}
+    if {_before} is not set:
+        return false
+    if {_before} < {_amount}:
+        return false
+    subtract {_amount} from balance of {_p}
+    set {_after} to balance of {_p}
+    if {_after} is not set:
+        add {_amount} to balance of {_p}
+        emLogEco({_p}, "ERR", {_amount}, "%{_source}%_after_unset")
+        return false
+    if {_after} < -0.01:
+        add {_amount} to balance of {_p}
+        emLogEco({_p}, "ERR", {_amount}, "%{_source}%_negative_rollback")
+        return false
+    if {_after} > {_before} - {_amount} + 0.01:
+        return false
+    emLogEco({_p}, "OUT", {_amount}, {_source})
+    # Góp quỹ Hòm Quà Bí Ẩn (loại trừ sàn đầu tư để chống bơm quỹ)
+    if {_source} is "upgrade_fee":
+        emAddMysteryPot(round({_amount} * 0.25))
+    else if {_source} is not "sandautu_buy":
+        emAddMysteryPot(round({_amount} * 0.08))
+    # Cộng điểm LV khi tiêu tiền (trừ giao dịch sàn đầu tư lặp lại)
+    if {_source} is not "sandautu_buy":
+        lvOnSpendMoney({_p}, {_amount})
+    return true
+
+function emGiveMoney(p: offline player, amount: number, source: text):
+    if {_amount} <= 0:
+        stop
+    set {_finalAmt} to {_amount}
+    set {_noMult} to false
+    if {_source} is "sandautu_sell" or "sandautu_settle" or "lv_reward" or "homqua_refund":
+        set {_noMult} to true
+    if {_p} is online:
+        if {_noMult} is false:
+            set {_mult} to charmGetMoneyMultiplier({_p})
+            set {_finalAmt} to round({_amount} * {_mult})
+    add {_finalAmt} to balance of {_p}
+    emLogEco({_p}, "IN", {_finalAmt}, {_source})
+    if {_p} is online:
+        if {_source} is not "lv_reward":
+            if {_source} is not "sandautu_sell":
+                if {_source} is not "sandautu_settle":
+                    lvOnEarnMoney({_p}, {_finalAmt})
+
+# ============================================================
+# 4. ANTI-AFK ACTIVITY TRACKING
+# ============================================================
+function emRecordActivity(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_nowTs} to unix timestamp of now
+    set {_last} to {em::last-active::%{_uuid}%} ? 0
+    if ({_nowTs} - {_last}) >= 5:
+        set {em::last-active::%{_uuid}%} to {_nowTs}
+
+function emIsPlayerActive(p: player, maxIdleSeconds: number) :: boolean:
+    if {_p} is not online:
+        return false
+    set {_uuid} to uuid of {_p}
+    set {_last} to {em::last-active::%{_uuid}%}
+    if {_last} is not set:
+        return false
+    if ((unix timestamp of now) - {_last}) <= {_maxIdleSeconds}:
+        return true
+    return false
+
+on break with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on place with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on chat with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on command:
+    if sender is a player:
+        emRecordActivity(player)
+
+on craft with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on inventory click with priority monitor:
+    if clicked inventory is set:
+        emRecordActivity(player)
+
+on right click:
+    emRecordActivity(player)
+
+on damage with priority monitor:
+    if event is not cancelled:
+        if attacker is a player:
+            emRecordActivity(attacker)
+
+on fish catch with priority monitor:
+    if event is not cancelled:
+        emRecordActivity(player)
+
+on quit:
+    delete {em::last-active::%uuid of player%}
+
+# ============================================================
+# 5. FORCE LOAD & SAFE GROUND PLACEMENT
+# ============================================================
+function emForceLoadClear(key: text):
+    if {em::forceload::%{_key}%::dim} is set:
+        set {_dim} to {em::forceload::%{_key}%::dim}
+        set {_cx} to {em::forceload::%{_key}%::x}
+        set {_cz} to {em::forceload::%{_key}%::z}
+        execute console command "minecraft:execute in %{_dim}% run forceload remove %{_cx}% %{_cz}%"
+    delete {em::forceload::%{_key}%::*}
+    delete {em::forceload::%{_key}%}
+
+function emForceLoadUpdate(key: text, loc: location):
+    if {_loc} is not set:
+        stop
+    set {_w} to world of {_loc}
+    if {_w} is not set:
+        stop
+    set {_dim} to emWorldDimension({_w})
+    set {_cx} to floor((x-coordinate of {_loc}) / 16) * 16
+    set {_cz} to floor((z-coordinate of {_loc}) / 16) * 16
+    if {em::forceload::%{_key}%::dim} is {_dim}:
+        if {em::forceload::%{_key}%::x} is {_cx}:
+            if {em::forceload::%{_key}%::z} is {_cz}:
+                stop
+    emForceLoadClear({_key})
+    set {em::forceload::%{_key}%} to true
+    set {em::forceload::%{_key}%::dim} to {_dim}
+    set {em::forceload::%{_key}%::x} to {_cx}
+    set {em::forceload::%{_key}%::z} to {_cz}
+    execute console command "minecraft:execute in %{_dim}% run forceload add %{_cx}% %{_cz}%"
+
+function emIsUnsafeGroundBlock(b: block) :: boolean:
+    if {_b} is not set:
+        return true
+    if {_b} is water or lava or bubble column or ice or packed ice or blue ice or frosted ice or magma block or cactus or powder snow or kelp or seagrass or lily pad or campfire or soul campfire or sweet berry bush or wither rose or fire or soul fire:
+        return true
+    set {_bt} to "%type of {_b}%" in lower case
+    if {_bt} contains "leaves" or "water" or "lava":
+        return true
+    return false
+
+function emIsSafeStandBlock(b: block) :: boolean:
+    if {_b} is air:
+        return true
+    if {_b} is water or lava or bubble column or ice or magma block or cactus or powder snow or campfire or soul campfire or sweet berry bush or wither rose or fire or soul fire or cobweb:
+        return false
+    if {_b} is passable:
+        return true
+    return false
+
+function emDryGroundAt(w: world, x: number, z: number, requireLoaded: boolean) :: location:
+    set {_probe} to location at ({_x}, 100, {_z}) in {_w}
+    if {_requireLoaded} is true:
+        if chunk at {_probe} is not loaded:
+            stop
+    set {_ground} to highest solid block at {_probe}
+    if {_ground} is not set:
+        stop
+    if emIsUnsafeGroundBlock({_ground}) is true:
+        stop
+    set {_spawnLoc} to location(floor(x-coordinate of {_ground}) + 0.5, floor(y-coordinate of {_ground}) + 1, floor(z-coordinate of {_ground}) + 0.5, {_w}, 0, 0)
+    if emIsSafeStandBlock(block at {_spawnLoc}) is not true:
+        stop
+    if emIsSafeStandBlock(block 1 above {_spawnLoc}) is not true:
+        stop
+    return {_spawnLoc}
+
+function emFindRandomGroundLoc(target: player, maxRadius: number) :: location:
+    set {_w} to world of {_target}
+    if {_w} is not set:
+        set {_w} to emWorld()
+    set {_bx} to floor(x-coordinate of {_target})
+    set {_bz} to floor(z-coordinate of {_target})
+    set {_rad} to max(16, floor({_maxRadius}))
+    loop 36 times:
+        set {_dx} to random integer between (0 - {_rad}) and {_rad}
+        set {_dz} to random integer between (0 - {_rad}) and {_rad}
+        if ({_dx} * {_dx}) + ({_dz} * {_dz}) < 64:
+            continue
+        set {_cand} to emDryGroundAt({_w}, {_bx} + {_dx}, {_bz} + {_dz}, true)
+        if {_cand} is set:
+            return {_cand}
+    return location of {_target}
+
+on load:
+    set {em::world-name} to "{@em-world}"
+    loop {em::forceload::*}:
+        set {_flKey} to loop-index
+        if {em::forceload::%{_flKey}%::dim} is set:
+            execute console command "minecraft:execute in %{em::forceload::%{_flKey}%::dim}% run forceload remove %{em::forceload::%{_flKey}%::x}% %{em::forceload::%{_flKey}%::z}%"
+        delete {em::forceload::%{_flKey}%::*}
+    delete {em::forceload::*}
+
+on unload:
+    loop {em::forceload::*}:
+        set {_flKey} to loop-index
+        if {em::forceload::%{_flKey}%::dim} is set:
+            execute console command "minecraft:execute in %{em::forceload::%{_flKey}%::dim}% run forceload remove %{em::forceload::%{_flKey}%::x}% %{em::forceload::%{_flKey}%::z}%"
+        delete {em::forceload::%{_flKey}%::*}
+    delete {em::forceload::*}

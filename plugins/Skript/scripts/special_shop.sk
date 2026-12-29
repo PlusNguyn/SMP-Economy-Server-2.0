@@ -1,0 +1,338 @@
+# ============================================================
+# GỘP VÒNG QUAY / SHOP BÍ ẨN / CHỢ ĐEN & HÒM QUÀ BÍ ẨN (special_shop.sk)
+# - 1 lệnh duy nhất /cho (aliases: /vongquay, /bian, /choden) tránh nhiều lệnh!
+# - Đổi tên "Xổ số" -> "Hòm quà bí ẩn" (/homqua, alias /xoso) tránh nhạy cảm
+# - Lưu quỹ & kỷ lục trong SQLite (core_sqlite.sk)
+# ============================================================
+
+options:
+    cho-title: &5&l✦ CHỢ ĐẶC BIỆT (GỘP 3 TRONG 1) ✦
+    wheel-title: &6&l✦ VÒNG QUAY 12 Ô ✦
+    mystery-title: &5&l✦ SHOP BÍ ẨN ✦
+    black-title: &8&l✦ CHỢ ĐEN ✦
+    homqua-title: &6&l✦ HÒM QUÀ BÍ ẨN ✦
+    homqua-prefix: &6[Hòm Quà Bí Ẩn]&r
+    homqua-interval-min: 10
+    homqua-pot-cap: 1500000
+    wheel-cost: 15000
+    wheel-max-per-season: 12
+
+# ============================================================
+# 1. MENU GỘP 3 TRONG 1: /cho
+# ============================================================
+function openMergedChoGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@cho-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set slot 11 of {_gui} to 1 of nether star named "&6&lVòng Quay 12 Ô" with lore "&7Quay nhận bùa x2 LV, nguyên liệu nâng cấp,", "&7tiền mặt và chìa Hòm quà bí ẩn!", "&7Giá: &e%emFormatMoney({@wheel-cost})%$ / lượt &8(tối đa {@wheel-max-per-season}/mùa)"
+    set slot 13 of {_gui} to 1 of ender chest named "&5&lShop Bí Ẩn" with lore "&7Hàng đặc biệt xoay vòng theo mùa:", "&7Totem, Netherite, Elytra, Sao Nether..."
+    set slot 15 of {_gui} to 1 of obsidian named "&8&lChợ Đen" with lore "&7Đổi nguyên liệu nâng cấp +999 giá sỉ", "&7(Sắt, Vàng, Kim Cương, Netherite, Sao Nether)"
+    set slot 22 of {_gui} to 1 of chest named "&e&lHòm Quà Bí Ẩn (/homqua)" with lore "&7Mở hòm nhận tiền trực tiếp!"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+# ============================================================
+# 2. VÒNG QUAY 12 Ô (TAB 1)
+# ============================================================
+function wheelSeasonCycle() :: number:
+    return floor(max(0, {em::day} ? 0) / 8)
+
+function wheelSpin(p: player):
+    set {_uuid} to uuid of {_p}
+    set {_cyc} to wheelSeasonCycle()
+    if {cho::wheel-cyc::%{_uuid}%} is not {_cyc}:
+        set {cho::wheel-cyc::%{_uuid}%} to {_cyc}
+        set {cho::wheel-used::%{_uuid}%} to 0
+    if ({cho::wheel-used::%{_uuid}%} ? 0) >= {@wheel-max-per-season}:
+        send "&6[Vòng Quay] &cBạn đã dùng hết {@wheel-max-per-season}/{@wheel-max-per-season} lượt mùa này!" to {_p}
+        stop
+    if emTryCharge({_p}, {@wheel-cost}, "wheel_spin") is false:
+        send "&6[Vòng Quay] &cKhông đủ &e%emFormatMoney({@wheel-cost})%$&c!" to {_p}
+        stop
+    add 1 to {cho::wheel-used::%{_uuid}%}
+    dbSetNum("wheel", "%{_uuid}%_cyc", {_cyc})
+    dbSetNum("wheel", "%{_uuid}%_used", {cho::wheel-used::%{_uuid}%})
+    set {_r} to random integer between 1 and 12
+    play sound "ui.toast.challenge_complete" with volume 0.8 and pitch 1.2 to {_p}
+    if {_r} is 1:
+        charmActivate({_p}, "lv_x2", 1800)
+        send "&6[Vòng Quay] &aTrúng: &dBùa x2 Điểm LV (30p)!" to {_p}
+    else if {_r} is 2:
+        emGiveMoney({_p}, 40000, "wheel_reward")
+        send "&6[Vòng Quay] &aTrúng: &e+40.000$!" to {_p}
+    else if {_r} is 3:
+        give 1 of nether star to {_p}
+        send "&6[Vòng Quay] &aTrúng: &61x Sao Nether!" to {_p}
+    else if {_r} is 4:
+        give 2 of netherite ingot to {_p}
+        send "&6[Vòng Quay] &aTrúng: &42x Thỏi Netherite!" to {_p}
+    else if {_r} is 5:
+        give 16 of diamond to {_p}
+        send "&6[Vòng Quay] &aTrúng: &b16x Kim Cương!" to {_p}
+    else if {_r} is 6:
+        give 64 of gold ingot to {_p}
+        send "&6[Vòng Quay] &aTrúng: &664x Thỏi Vàng!" to {_p}
+    else if {_r} is 7:
+        give 64 of iron ingot to {_p}
+        send "&6[Vòng Quay] &aTrúng: &f64x Thỏi Sắt!" to {_p}
+    else if {_r} is 8:
+        charmActivate({_p}, "luck_plus", 1800)
+        send "&6[Vòng Quay] &aTrúng: &2Bùa May Mắn (30p)!" to {_p}
+    else if {_r} is 9:
+        charmActivate({_p}, "shield_death", 3600)
+        send "&6[Vòng Quay] &aTrúng: &bBùa Hộ Thân (60p)!" to {_p}
+    else if {_r} is 10:
+        emGiveMoney({_p}, 25000, "wheel_reward")
+        send "&6[Vòng Quay] &aTrúng: &e+25.000$!" to {_p}
+    else if {_r} is 11:
+        give 32 of golden apple to {_p}
+        send "&6[Vòng Quay] &aTrúng: &e32x Táo Vàng!" to {_p}
+    else:
+        openMysteryBoxFor({_p}, true)
+        send "&6[Vòng Quay] &aTrúng: &d1 Lượt Mở Hòm Quà Bí Ẩn miễn phí!" to {_p}
+
+function openWheelGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@wheel-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_uuid} to uuid of {_p}
+    set {_used} to 0
+    if {cho::wheel-cyc::%{_uuid}%} is wheelSeasonCycle():
+        set {_used} to {cho::wheel-used::%{_uuid}%} ? 0
+    set slot 13 of {_gui} to 1 of nether star named "&e&lQuay Ngay (%emFormatMoney({@wheel-cost})%$)" with lore "&7Lượt đã dùng mùa này: &e%{_used}%/{@wheel-max-per-season}", "&7Có cơ hội trúng: Bùa x2 LV, Sao Nether,", "&7Netherite, Kim Cương, 40.000$, Hòm Quà..."
+    set slot 18 of {_gui} to 1 of arrow named "&e◀ Quay về /cho"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+# ============================================================
+# 3. SHOP BÍ ẨN (TAB 2) & CHỢ ĐEN (TAB 3)
+# ============================================================
+function choBuyItem(p: player, key: text, it: item, price: number, source: text, limitPerSeason: number = 0):
+    set {_uuid} to uuid of {_p}
+    set {_cyc} to wheelSeasonCycle()
+    if {_limitPerSeason} > 0:
+        set {_bought} to {cho::bought::%{_cyc}%::%{_uuid}%::%{_key}%} ? dbGetNum("cho_limit", "%{_cyc}%_%{_uuid}%_%{_key}%", 0)
+        if {_bought} >= {_limitPerSeason}:
+            send "&5[Chợ] &cBạn đã mua hết hạn mức (%{_bought}%/%{_limitPerSeason}%) mùa này!" to {_p}
+            stop
+    if emTryCharge({_p}, {_price}, {_source}) is false:
+        send "&5[Chợ] &cKhông đủ &e%emFormatMoney({_price})%$&c!" to {_p}
+        stop
+    if {_limitPerSeason} > 0:
+        set {_bought} to ({cho::bought::%{_cyc}%::%{_uuid}%::%{_key}%} ? 0) + 1
+        set {cho::bought::%{_cyc}%::%{_uuid}%::%{_key}%} to {_bought}
+        dbSetNum("cho_limit", "%{_cyc}%_%{_uuid}%_%{_key}%", {_bought})
+    if {_p}'s inventory can hold {_it}:
+        give {_it} to {_p}
+    else:
+        drop {_it} at location of {_p}
+    play sound "entity.experience_orb.pickup" with volume 0.8 and pitch 1.25 to {_p}
+    send "&5[Chợ] &aMua thành công! (-%emFormatMoney({_price})%$)" to {_p}
+
+function openMysteryShopGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@mystery-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set slot 10 of {_gui} to 1 of totem of undying named "&eTotem of Undying" with lore "&7Giá: &a18.000$ &8(tối đa 2/mùa)"
+    set slot 11 of {_gui} to 1 of elytra named "&dElytra" with lore "&7Giá: &a85.000$ &8(tối đa 1/mùa)"
+    set slot 12 of {_gui} to 1 of enchanted golden apple named "&6Táo Vàng Phù Phép" with lore "&7Giá: &a40.000$ &8(tối đa 2/mùa)"
+    set slot 14 of {_gui} to 1 of beacon named "&bBeacon" with lore "&7Giá: &a45.000$ &8(tối đa 1/mùa)"
+    set slot 15 of {_gui} to 1 of trident named "&3Trident" with lore "&7Giá: &a25.000$ &8(tối đa 1/mùa)"
+    set slot 16 of {_gui} to 1 of experience bottle named "&a64x Chai Kinh Nghiệm" with lore "&7Giá: &a16.000$ &8(tối đa 3/mùa)"
+    set slot 18 of {_gui} to 1 of arrow named "&e◀ Quay về /cho"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+function openBlackMarketGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@black-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set slot 10 of {_gui} to 1 of iron ingot named "&f64x Thỏi Sắt" with lore "&7Giá Chợ Đen: &e6.500$"
+    set slot 11 of {_gui} to 1 of gold ingot named "&664x Thỏi Vàng" with lore "&7Giá Chợ Đen: &e9.500$"
+    set slot 12 of {_gui} to 1 of diamond named "&b16x Kim Cương" with lore "&7Giá Chợ Đen: &e18.000$"
+    set slot 14 of {_gui} to 1 of netherite ingot named "&42x Thỏi Netherite" with lore "&7Giá Chợ Đen: &e38.000$"
+    set slot 15 of {_gui} to 1 of nether star named "&e1x Sao Nether" with lore "&7Giá Chợ Đen: &e32.000$"
+    set slot 16 of {_gui} to 1 of shulker shell named "&d2x Vỏ Shulker" with lore "&7Giá Chợ Đen: &e14.000$"
+    set slot 18 of {_gui} to 1 of arrow named "&e◀ Quay về /cho"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    set {_title} to name of player's current inventory
+    if {_title} is "{@cho-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            openWheelGUI(player)
+        else if {_s} is 13:
+            openMysteryShopGUI(player)
+        else if {_s} is 15:
+            openBlackMarketGUI(player)
+        else if {_s} is 22:
+            openHomQuaGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+    else if {_title} is "{@wheel-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 13:
+            wheelSpin(player)
+            openWheelGUI(player)
+        else if {_s} is 18:
+            openMergedChoGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+    else if {_title} is "{@mystery-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            choBuyItem(player, "totem", 1 of totem of undying, 18000, "mystery_buy", 2)
+        else if {_s} is 11:
+            choBuyItem(player, "elytra", 1 of elytra, 85000, "mystery_buy", 1)
+        else if {_s} is 12:
+            choBuyItem(player, "egapple", 1 of enchanted golden apple, 40000, "mystery_buy", 2)
+        else if {_s} is 14:
+            choBuyItem(player, "beacon", 1 of beacon, 45000, "mystery_buy", 1)
+        else if {_s} is 15:
+            choBuyItem(player, "trident", 1 of trident, 25000, "mystery_buy", 1)
+        else if {_s} is 16:
+            choBuyItem(player, "xpbottle", 64 of experience bottle, 16000, "mystery_buy", 3)
+        else if {_s} is 18:
+            openMergedChoGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+    else if {_title} is "{@black-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 10:
+            choBuyItem(player, "iron64", 64 of iron ingot, 6500, "black_buy", 0)
+        else if {_s} is 11:
+            choBuyItem(player, "gold64", 64 of gold ingot, 9500, "black_buy", 0)
+        else if {_s} is 12:
+            choBuyItem(player, "dia16", 16 of diamond, 18000, "black_buy", 0)
+        else if {_s} is 14:
+            choBuyItem(player, "neth2", 2 of netherite ingot, 38000, "black_buy", 0)
+        else if {_s} is 15:
+            choBuyItem(player, "star1", 1 of nether star, 32000, "black_buy", 0)
+        else if {_s} is 16:
+            choBuyItem(player, "shulker2", 2 of shulker shell, 14000, "black_buy", 0)
+        else if {_s} is 18:
+            openMergedChoGUI(player)
+        else if {_s} is 26:
+            close inventory of player
+
+command /cho:
+    aliases: /vongquay, /bian, /choden, /chobian
+    trigger:
+        if sender is a player:
+            openMergedChoGUI(player)
+
+# ============================================================
+# 4. HÒM QUÀ BÍ ẨN (/homqua, alias /xoso)
+#    Đổi tên từ "Xổ số" để tránh từ ngữ nhạy cảm
+# ============================================================
+on load:
+    set {homqua::next_pot} to dbGetNum("homqua", "next_pot", 0)
+    set {homqua::record} to dbGetNum("homqua", "record", 0)
+    set {homqua::record-player} to dbGet("homqua", "record_player", "Chưa có")
+    set {homqua::timer} to 0
+
+every 1 second:
+    if amount of all players <= 0:
+        stop
+    add 1 to {homqua::timer}
+    if {homqua::timer} >= ({@homqua-interval-min} * 60):
+        set {homqua::timer} to 0
+        set {homqua::pot} to min({@homqua-pot-cap}, {homqua::next_pot} ? 0)
+        set {homqua::next_pot} to 0
+        loop all players:
+            if emIsPlayerActive(loop-player, 300) is true:
+                openMysteryBoxFor(loop-player, false)
+        if ({homqua::pot} ? 0) > 0:
+            add {homqua::pot} to {homqua::next_pot}
+            set {homqua::next_pot} to min({@homqua-pot-cap}, {homqua::next_pot})
+        delete {homqua::pot}
+        dbSetNum("homqua", "next_pot", {homqua::next_pot})
+
+function openMysteryBoxFor(p: player, isSpecial: boolean):
+    # Phân phối nửa chuẩn |N(0,1)| giảm dần lên trần
+    set {_sum} to 0
+    loop 12 times:
+        add random number between 0 and 1 to {_sum}
+    set {_z} to abs({_sum} - 6)
+    if {_isSpecial} is true:
+        set {_z} to {_z} * 1.35
+    set {_ratio} to min(1, {_z} / 3.5)
+    set {_money} to round(150 + (450000 * ({_ratio} ^ 4)))
+    set {_isGrand} to false
+    if {_money} >= 250000:
+        set {_isGrand} to true
+        set {_money} to round(500000 + (2000000 * ((random number between 0 and 1) ^ 3)))
+    set {_potBonus} to 0
+    if {_isGrand} is true:
+        if ({homqua::pot} ? 0) > 0:
+            set {_potBonus} to {homqua::pot}
+            set {homqua::pot} to 0
+    set {_total} to {_money} + {_potBonus}
+    emGiveMoney({_p}, {_total}, "homqua_reward")
+    if {_isGrand} is true:
+        broadcast "{@homqua-prefix} &e&l%{_p}% &fvừa mở trúng &6&lHÒM QUÀ HOÀNG KIM: &a+%emFormatMoney({_total})%$&f!"
+        send title "&6&lHÒM QUÀ HOÀNG KIM" with subtitle "&a+%emFormatMoney({_total})%$" to {_p} for 4 seconds
+        play sound "ui.toast.challenge_complete" with volume 1.0 and pitch 1.1 to all players
+    else:
+        send action bar "{@homqua-prefix} &fNhận trực tiếp &a+%emFormatMoney({_total})%$" to {_p}
+    if {_total} > ({homqua::record} ? 0):
+        set {homqua::record} to {_total}
+        set {homqua::record-player} to name of {_p}
+        dbSetNum("homqua", "record", {_total})
+        dbSet("homqua", "record_player", name of {_p})
+        broadcast "{@homqua-prefix} &6Kỷ lục mới! &e%{_p}% &fđạt &a%emFormatMoney({_total})%$&f!"
+
+function openHomQuaGUI(p: player):
+    set {_gui} to chest inventory with 3 rows named "{@homqua-title}"
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to 1 of gray stained glass pane named " "
+    set {_potView} to ({homqua::next_pot} ? 0) + ({homqua::pot} ? 0)
+    set slot 4 of {_gui} to 1 of ender chest named "&6&lHòm Quà Bí Ẩn" with lore "&7Quỹ tích lũy: &e%emFormatMoney({_potView})%$", "&7Kỷ lục: &a%emFormatMoney({homqua::record} ? 0)%$ &7(%{homqua::record-player} ? "Chưa có"%)", "&8Tự động phát mỗi {@homqua-interval-min}p cho người hoạt động"
+    set slot 11 of {_gui} to 1 of chest named "&a&lMở Hòm Thường" with lore "&7Giá: &e12.000$", "&7Nhận tiền trực tiếp vào tài khoản"
+    set slot 15 of {_gui} to 1 of shulker box named "&d&lMở Hòm Đặc Biệt" with lore "&7Giá: &e35.000$", "&7Tăng cơ hội mở trúng Quà Hoàng Kim!"
+    set slot 26 of {_gui} to 1 of barrier named "&cĐóng"
+    open {_gui} to {_p}
+
+on inventory click:
+    if name of player's current inventory is "{@homqua-title}":
+        cancel event
+        if clicked inventory is player's inventory:
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 11:
+            if emTryCharge(player, 12000, "homqua_buy") is true:
+                openMysteryBoxFor(player, false)
+            else:
+                send "{@homqua-prefix} &cKhông đủ 12.000$!" to player
+        else if {_s} is 15:
+            if emTryCharge(player, 35000, "homqua_buy") is true:
+                openMysteryBoxFor(player, true)
+            else:
+                send "{@homqua-prefix} &cKhông đủ 35.000$!" to player
+        else if {_s} is 26:
+            close inventory of player
+
+on inventory drag:
+    set {_t} to name of player's current inventory
+    if {_t} is "{@cho-title}" or "{@wheel-title}" or "{@mystery-title}" or "{@black-title}" or "{@homqua-title}":
+        cancel event
+
+command /homqua:
+    aliases: /xoso
+    trigger:
+        if sender is a player:
+            openHomQuaGUI(player)
