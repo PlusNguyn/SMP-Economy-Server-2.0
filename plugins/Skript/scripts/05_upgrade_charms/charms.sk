@@ -80,7 +80,7 @@ function charmConsumeDeathShield(p: player) :: boolean:
 every 4 seconds:
     loop all players:
         if charmActiveId(loop-player) is "haste_boost":
-            apply haste 2 to loop-player for 5 seconds
+            apply haste 2 to loop-player for 8 seconds
 
 on join:
     charmLoadPlayer(uuid of player)

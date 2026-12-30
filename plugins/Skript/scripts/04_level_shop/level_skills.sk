@@ -14,7 +14,7 @@
 # - Đinh Ba  (LV 30+): Lôi Triều Thịnh Nộ — tăng % sát thương & tỉ lệ giáng sét cộng sát thương
 #
 # CÔNG CỤ (5):
-# - Cúp      (LV 10+): Đào Nhanh — Haste I→III
+# - Cúp      (LV 10+): Đào Nhanh — Haste II→III (nâng cấp LV tăng thời gian hiệu lực)
 # - Rìu      (LV 20+): Chặt Cây & Phá Giáp — chặt cây hàng loạt + tăng % sát thương rìu
 # - Xẻng     (LV 15+): Địa Chấn Xúc Nhanh — Haste II→III + Tốc Độ I + x2 tỉ lệ rơi tiền block
 # - Cuốc     (LV 15+): Mùa Màng Bội Thu — thưởng thêm tiền khi thu hoạch cây chín + hồi độ đói
@@ -182,15 +182,20 @@ function lvSkillTridentBoltChance(tier: number) :: number:
 function lvSkillTridentBoltDmg(tier: number) :: number:
     return 4 + floor({_tier} * 0.1)
 
-# Cúp: Đào Nhanh
+# Cúp: Đào Nhanh (Bắt đầu từ Đào Nhanh II → III, nâng cấp LV tăng thời gian hiệu lực)
+function lvSkillHasteRoman(amp: number) :: text:
+    if {_amp} >= 3:
+        return "III"
+    if {_amp} is 2:
+        return "II"
+    return "I"
+
 function lvSkillMineDur(tier: number) :: number:
     return min(120, round(15 + (max(0, {_tier} - 1) * 105 / 99)))
 function lvSkillMineHaste(tier: number) :: number:
-    if {_tier} >= 70:
+    if {_tier} >= 50:
         return 3
-    if {_tier} >= 30:
-        return 2
-    return 1
+    return 2
 
 # Rìu: Chặt Cây & Phá Giáp
 function lvSkillTreeDur(tier: number) :: number:
@@ -354,18 +359,18 @@ function lvSkillActivateMine(p: player, silentOnCd: boolean):
     set {_tier} to lvSkillTier({_p})
     set {_dur} to lvSkillMineDur({_tier})
     set {_amp} to lvSkillMineHaste({_tier})
+    set {_roman} to lvSkillHasteRoman({_amp})
     set {lvskill::active::%{_u}%::mine} to {_now} + {_dur}
     set {lvskill::cd::%{_u}%::mine} to {_now} + {_dur} + {@cd-mine}
+    set {lvskill::mine-amp::%{_u}%} to {_amp}
     set {_ts} to ("%{_dur}% seconds" parsed as timespan)
-    if {_amp} is 3:
+    if {_amp} >= 3:
         apply haste 3 to {_p} for {_ts}
-    else if {_amp} is 2:
-        apply haste 2 to {_p} for {_ts}
     else:
-        apply haste 1 to {_p} for {_ts}
+        apply haste 2 to {_p} for {_ts}
     play sound "entity.player.levelup" with volume 0.7 and pitch 1.5 to {_p}
-    send action bar "&e&l✦ ĐÀO NHANH! &a(Haste %{_amp}% • %{_dur}%s)" to {_p}
-    send "{@prefix} &e&lĐÀO NHANH &a(Haste %{_amp}% • %{_dur}%s)&a! &8(Hồi chiêu {@cd-mine}s sau khi kết thúc)" to {_p}
+    send action bar "&e&l✦ Đào Nhanh %{_roman}% &8| &aCòn &e%{_dur}%s &8(Bậc %{_tier}%/100)" to {_p}
+    send "{@prefix} &e&lĐÀO NHANH %{_roman}% &a(Haste %{_roman}% • %{_dur}%s)&a! &8(Hồi chiêu {@cd-mine}s sau khi kết thúc)" to {_p}
 
 function lvSkillActivateTree(p: player, silentOnCd: boolean):
     if lvSkillCanTrigger({_p}, "tree", "Chặt Cây & Phá Giáp", 20, {_silentOnCd}) is false:
@@ -389,16 +394,19 @@ function lvSkillActivateShovel(p: player, silentOnCd: boolean):
     set {_tier} to lvSkillTier({_p})
     set {_dur} to lvSkillShovelDur({_tier})
     set {_amp} to lvSkillShovelHaste({_tier})
+    set {_roman} to lvSkillHasteRoman({_amp})
     set {lvskill::active::%{_u}%::shovel} to {_now} + {_dur}
     set {lvskill::cd::%{_u}%::shovel} to {_now} + {_dur} + {@cd-shovel}
+    set {lvskill::shovel-amp::%{_u}%} to {_amp}
     set {_ts} to ("%{_dur}% seconds" parsed as timespan)
-    if {_amp} is 3:
+    if {_amp} >= 3:
         apply haste 3 to {_p} for {_ts}
     else:
         apply haste 2 to {_p} for {_ts}
     apply speed 1 to {_p} for {_ts}
     play sound "item.shovel.flatten" with volume 0.9 and pitch 1.2 to {_p}
-    send "{@prefix} &6&lĐỊA CHẤN XÚC NHANH &e(Haste %{_amp}% • Speed I • x2 tỉ lệ rơi tiền • %{_dur}%s)&a! &8(Hồi chiêu {@cd-shovel}s)" to {_p}
+    send action bar "&6&l✦ Địa Chấn (Đào Nhanh %{_roman}%) &8| &aCòn &e%{_dur}%s &8(Bậc %{_tier}%/100)" to {_p}
+    send "{@prefix} &6&lĐỊA CHẤN XÚC NHANH &e(Haste %{_roman}% • Speed I • x2 tỉ lệ rơi tiền • %{_dur}%s)&a! &8(Hồi chiêu {@cd-shovel}s)" to {_p}
 
 function lvSkillActivateHoe(p: player, silentOnCd: boolean):
     if lvSkillCanTrigger({_p}, "hoe", "Mùa Màng Bội Thu", 15, {_silentOnCd}) is false:
@@ -848,11 +856,13 @@ function openLvSkillGUI(p: player):
     set slot 15 of {_gui} to 1 of trident named "&b&lĐinh Ba: Lôi Triều &7(LV 30+)" with lore "&7+%lvSkillTridentDmgPct({_tier})%%% DMG • %lvSkillTridentBoltChance({_tier})%%% sét (+%lvSkillTridentBoltDmg({_tier})%)", "&7%lvSkillTridentDur({_tier})%s &8| CD {@cd-trident}s | %{_stTrident}%" and "&fShift+Phải cầm Đinh Ba &8| Click để bật"
 
     # --- HÀNG 3: 5 KỸ NĂNG CÔNG CỤ ---
-    set slot 20 of {_gui} to 1 of golden pickaxe named "&e&lCúp: Đào Nhanh &7(LV 10+)" with lore "&7Haste %lvSkillMineHaste({_tier})% trong &e%lvSkillMineDur({_tier})%s", "&7CD {@cd-mine}s &8| %{_stMine}%" and "&fChuột phải + đào đá/quặng &8(không cần GUI)"
+    set {_mineRoman} to lvSkillHasteRoman(lvSkillMineHaste({_tier}))
+    set {_shovelRoman} to lvSkillHasteRoman(lvSkillShovelHaste({_tier}))
+    set slot 20 of {_gui} to 1 of golden pickaxe named "&e&lCúp: Đào Nhanh &7(LV 10+)" with lore "&7Đào Nhanh &eII → III &8(hiện: &a%{_mineRoman}%&8 • LV 500+: III)", "&7Nâng cấp LV tăng thời gian: &e%lvSkillMineDur({_tier})%s &8(15s → 120s)", "&7CD {@cd-mine}s &8| %{_stMine}%" and "&fChuột phải + đào đá/quặng &8(không cần GUI)"
 
     set slot 21 of {_gui} to 1 of golden axe named "&a&lRìu: Chặt Cây &7(LV 20+)" with lore "&7Chặt %lvSkillTreeMaxLogs({_tier})% gỗ/cây • +%lvSkillAxeDmgPct({_tier})%%% DMG rìu", "&7%lvSkillTreeDur({_tier})%s &8| CD {@cd-tree}s | %{_stTree}%" and "&fChuột phải + chặt gỗ &8(không cần GUI)"
 
-    set slot 22 of {_gui} to 1 of golden shovel named "&6&lXẻng: Địa Chấn &7(LV 15+)" with lore "&7Haste %lvSkillShovelHaste({_tier})% • Speed I • x2 tiền block", "&7%lvSkillShovelDur({_tier})%s &8| CD {@cd-shovel}s | %{_stShovel}%" and "&fChuột phải + đào đất/cát &8(không cần GUI)"
+    set slot 22 of {_gui} to 1 of golden shovel named "&6&lXẻng: Địa Chấn &7(LV 15+)" with lore "&7Đào Nhanh &eII → III &8(hiện: &a%{_shovelRoman}%&8) • Speed I • x2 tiền block", "&7Nâng cấp LV tăng thời gian: &e%lvSkillShovelDur({_tier})%s &8(15s → 90s) | CD {@cd-shovel}s", "%{_stShovel}%" and "&fChuột phải + đào đất/cát &8(không cần GUI)"
 
     set slot 23 of {_gui} to 1 of golden hoe named "&2&lCuốc: Bội Thu &7(LV 15+)" with lore "&7+%lvSkillHoeBonusMoney({_tier})%$/cây chín • Hồi +3 đói", "&7%lvSkillHoeDur({_tier})%s &8| CD {@cd-hoe}s | %{_stHoe}%" and "&fChuột phải + thu hoạch cây &8(không cần GUI)"
 
@@ -915,6 +925,33 @@ on inventory drag:
     if name of player's current inventory is "{@gui-title}":
         cancel event
 
+every 1 second:
+    loop all players:
+        set {_u} to uuid of loop-player
+        set {_shownBar} to false
+        if {lvskill::mine-amp::%{_u}%} is set:
+            set {_leftMine} to lvSkillActiveLeft(loop-player, "mine")
+            if {_leftMine} > 0:
+                set {_roman} to lvSkillHasteRoman({lvskill::mine-amp::%{_u}%})
+                set {_tierM} to lvSkillTier(loop-player)
+                send action bar "&e&l✦ Đào Nhanh %{_roman}% &8| &aCòn &e%{_leftMine}%s &8(Bậc %{_tierM}%/100)" to loop-player
+                set {_shownBar} to true
+            else:
+                delete {lvskill::mine-amp::%{_u}%}
+                send action bar "&7[Đào Nhanh] Hết hiệu lực — Hồi chiêu {@cd-mine}s" to loop-player
+                set {_shownBar} to true
+        if {lvskill::shovel-amp::%{_u}%} is set:
+            set {_leftShovel} to lvSkillActiveLeft(loop-player, "shovel")
+            if {_leftShovel} > 0:
+                if {_shownBar} is false:
+                    set {_romanS} to lvSkillHasteRoman({lvskill::shovel-amp::%{_u}%})
+                    set {_tierS} to lvSkillTier(loop-player)
+                    send action bar "&6&l✦ Địa Chấn (Đào Nhanh %{_romanS}%) &8| &aCòn &e%{_leftShovel}%s &8(Bậc %{_tierS}%/100)" to loop-player
+            else:
+                delete {lvskill::shovel-amp::%{_u}%}
+                if {_shownBar} is false:
+                    send action bar "&7[Địa Chấn] Hết hiệu lực — Hồi chiêu {@cd-shovel}s" to loop-player
+
 on quit:
     set {_u} to uuid of player
     delete {lvskill::chopping::%{_u}%}
@@ -922,6 +959,8 @@ on quit:
     delete {lvskill::rc-debounce::%{_u}%}
     delete {lvskill::ready::%{_u}%::*}
     delete {lvskill::msg-cd::%{_u}%}
+    delete {lvskill::mine-amp::%{_u}%}
+    delete {lvskill::shovel-amp::%{_u}%}
     delete {lvskill::icd-sword::%{_u}%}
     delete {lvskill::icd-mace::%{_u}%}
     delete {lvskill::icd-trident::%{_u}%}
@@ -932,6 +971,8 @@ on unload:
     delete {lvskill::rc-debounce::*}
     delete {lvskill::ready::*}
     delete {lvskill::msg-cd::*}
+    delete {lvskill::mine-amp::*}
+    delete {lvskill::shovel-amp::*}
     loop all players:
         if name of loop-player's current inventory is "{@gui-title}":
             close inventory of loop-player

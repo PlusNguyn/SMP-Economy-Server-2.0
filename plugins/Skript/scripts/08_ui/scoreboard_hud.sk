@@ -160,7 +160,6 @@ function sbHudHide(p: player):
     set {_uuid} to uuid of {_p}
     set {_id} to "survival_events:hud_%{_uuid}%"
     delete boss bar with id {_id}
-    execute console command "minecraft:bossbar remove %{_id}%"
     delete {-sb::hud-bars::%{_uuid}%}
     delete {-sb::hud-sig::%{_uuid}%}
 

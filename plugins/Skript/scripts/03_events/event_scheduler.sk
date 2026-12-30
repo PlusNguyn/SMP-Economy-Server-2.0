@@ -71,6 +71,8 @@ function emEnd():
     if {_old} is "NEW_MOON":
         cleanupNightBoss()
         delete boss bar with id "survival_events:moon"
+        delete {em::moonbar-active}
+        delete {em::moonbar-step}
     else if {_old} is "BUILDERS_DAY":
         endBuildersDayEvent()
     else if {_old} is "BOUNTY":
@@ -110,6 +112,7 @@ function emBegin(t: text, durDays: number = 1):
         execute console command "minecraft:bossbar set survival_events:moon max 11000"
         execute console command "minecraft:bossbar set survival_events:moon players @a"
         execute console command "minecraft:bossbar set survival_events:moon value 11000"
+        set {em::moonbar-active} to true
         delete {em::moonbar-step}
         spawnNightBoss(emWorld())
     else if {_t} is "BUILDERS_DAY":
@@ -168,6 +171,8 @@ on load:
 on unload:
     set {em::active} to "NONE"
     delete boss bar with id "survival_events:moon"
+    delete {em::moonbar-active}
+    delete {em::moonbar-step}
 
 every 1 second:
     set {_w} to emWorld()
@@ -208,14 +213,18 @@ every 1 second:
         apply haste 1 to all players in {_w} for 5 seconds
         apply speed 1 to all players in {_w} for 5 seconds
     if {em::active} is "NEW_MOON":
-        set {_ticks} to emTimeToTicks({_time})
-        set {_remaining} to min(11000, max(0, 24000 - {_ticks}))
-        set {_barStep} to floor({_remaining} / 100)
-        if {em::moonbar-step} is not {_barStep}:
-            set {em::moonbar-step} to {_barStep}
-            execute console command "minecraft:bossbar set survival_events:moon value %{_remaining}%"
         if emNightBossAlive() is false:
-            delete boss bar with id "survival_events:moon"
+            if {em::moonbar-active} is true:
+                delete boss bar with id "survival_events:moon"
+                delete {em::moonbar-active}
+                delete {em::moonbar-step}
+        else if {em::moonbar-active} is true:
+            set {_ticks} to emTimeToTicks({_time})
+            set {_remaining} to min(11000, max(0, 24000 - {_ticks}))
+            set {_barStep} to floor({_remaining} / 100)
+            if {em::moonbar-step} is not {_barStep}:
+                set {em::moonbar-step} to {_barStep}
+                execute console command "minecraft:bossbar set survival_events:moon value %{_remaining}%"
 
 on bed enter:
     if {em::active} is "NEW_MOON":
