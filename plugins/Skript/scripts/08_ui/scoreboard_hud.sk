@@ -119,6 +119,18 @@ function sbMilestoneLine(p: player) :: text:
             return "&fMốc mùa: &a%{_ch}%&f/%{_chGoal}% rương %{_tag}%"
     return "&fMốc mùa: &e%emFormatShortMoney({_cur})%&f/%emFormatShortMoney({_goal})% %{_tag}%"
 
+function sbWorldTimeLine() :: text:
+    set {_w} to emWorld()
+    if {_w} is not set:
+        return "&7--:--"
+    set {_t} to time in {_w}
+    set {_phase} to emPhaseFromTime({_t})
+    if {_phase} is "NIGHT":
+        return "&9☽ %{_t}% &7(Đêm)"
+    if {_phase} is "DUSK":
+        return "&6☀ %{_t}% &7(Chiều)"
+    return "&e☀ %{_t}% &7(Ngày)"
+
 function sbEventPlainName() :: text:
     if {em::active} is "NEW_MOON":
         if emNightBossAlive() is true:
@@ -195,10 +207,95 @@ function sbHudUpdate(p: player):
     execute console command "minecraft:bossbar set %{_id}% color %{_barColor}%"
     execute console command "minecraft:bossbar set %{_id}% name [{text:""Mùa #%{_seasonId}% "",color:""gold"",bold:true},{text:""(%{_themeClean}%)"",color:""gray""},{text:""  |  "",color:""dark_gray""},{text:""%{_fourName}%"",color:""%{_fourJsonColor}%"",bold:true},{text:"" • Ngày %{_dayInCycle}%/8"",color:""white""},{text:""  |  "",color:""dark_gray""},{text:""★ %{_ev}%"",color:""aqua""}]"
 
+# Dùng ký tự § trực tiếp (không dùng `colored`) vì Skript 2.17+ chuyển `colored "&0&r"`
+# qua Adventure Component -> LegacyComponentSerializer thành chuỗi rỗng "" khiến 9 dòng đè lên nhau.
+function sbLineEntry(idx: number) :: text:
+    if {_idx} is 1:
+        return "§0§r"
+    if {_idx} is 2:
+        return "§1§r"
+    if {_idx} is 3:
+        return "§2§r"
+    if {_idx} is 4:
+        return "§3§r"
+    if {_idx} is 5:
+        return "§4§r"
+    if {_idx} is 6:
+        return "§5§r"
+    if {_idx} is 7:
+        return "§6§r"
+    if {_idx} is 8:
+        return "§7§r"
+    if {_idx} is 9:
+        return "§8§r"
+    if {_idx} is 10:
+        return "§9§r"
+    if {_idx} is 11:
+        return "§a§r"
+    if {_idx} is 12:
+        return "§b§r"
+    if {_idx} is 13:
+        return "§c§r"
+    if {_idx} is 14:
+        return "§d§r"
+    return "§e§r"
+
+function sbClearBoardCache(uuid: text):
+    delete {-sb::board::%{_uuid}%}
+    delete {-sb::obj::%{_uuid}%}
+    delete {-sb::mode::%{_uuid}%}
+    delete {-sb::line::%{_uuid}%::*}
+
 function sbHide(p: player):
-    clear fastboard of {_p}
-    toggle fastboard of {_p} off
+    set {_uuid} to uuid of {_p}
+    if {-sb::board::%{_uuid}%} is set:
+        reset scoreboard of {_p}
+    sbClearBoardCache({_uuid})
     sbHudHide({_p})
+
+function sbEnsureBoard(p: player, mode: text, forceReset: boolean = false):
+    set {_uuid} to uuid of {_p}
+    set {_needNew} to {_forceReset}
+    if {-sb::board::%{_uuid}%} is not set:
+        set {_needNew} to true
+    if {-sb::obj::%{_uuid}%} is not set:
+        set {_needNew} to true
+    if {-sb::mode::%{_uuid}%} is not {_mode}:
+        set {_needNew} to true
+
+    if {_needNew} is true:
+        sbClearBoardCache({_uuid})
+        set {_board} to a new scoreboard
+        set {_obj} to objective with id "smp_hud" with criteria "dummy" named colored "{@sb-title}" for {_board}
+        set display slot of {_obj} to sidebar
+        delete number format of {_obj}
+        set {-sb::board::%{_uuid}%} to {_board}
+        set {-sb::obj::%{_uuid}%} to {_obj}
+        set {-sb::mode::%{_uuid}%} to {_mode}
+        set scoreboard of {_p} to {_board}
+    else:
+        set {_board} to {-sb::board::%{_uuid}%}
+        if scoreboard of {_p} is not {_board}:
+            set scoreboard of {_p} to {_board}
+
+function sbSetLine(p: player, idx: number, total: number, txt: text):
+    set {_uuid} to uuid of {_p}
+    set {_board} to {-sb::board::%{_uuid}%}
+    set {_obj} to {-sb::obj::%{_uuid}%}
+    if {_board} is not set:
+        stop
+    if {_obj} is not set:
+        stop
+    set {_cTxt} to colored {_txt}
+    if {-sb::line::%{_uuid}%::%{_idx}%} is {_cTxt}:
+        stop
+    set {_entry} to sbLineEntry({_idx})
+    set {_team} to team with id "smp_l%{_idx}%" of {_board}
+    if {-sb::line::%{_uuid}%::%{_idx}%} is not set:
+        add {_entry} to {_team}
+        set score of {_entry} for {_obj} to ({_total} - {_idx} + 1)
+    set team prefix of {_team} to {_cTxt}
+    set {-sb::line::%{_uuid}%::%{_idx}%} to {_cTxt}
 
 function sbUpdate(p: player):
     if {_p} is not online:
@@ -210,9 +307,7 @@ function sbUpdate(p: player):
     sbDailyEnsureDay()
     sbDailyTrackMove({_p})
     sbHudUpdate({_p})
-    toggle fastboard of {_p} on
-    set title of fastboard of {_p} to "{@sb-title}"
-    set {_seasonId} to {season::id} ? 1
+
     set {_bal} to emFormatShortMoney((balance of {_p}) ? 0)
     set {_lv} to lvGet({_p})
     set {_xp} to lvGetXp({_p})
@@ -246,30 +341,28 @@ function sbUpdate(p: player):
 
     # CHẾ ĐỘ SIÊU GỌN (Compact Mode) cho người đang đi farm/đánh boss
     if {sb::compact::%{_uuid}%} is true:
-        set line 1 of fastboard of {_p} to "&f   Thu gọn (/sb mode)"
-        set line 2 of fastboard of {_p} to " "
-        set line 3 of fastboard of {_p} to "&6▎ &fCấp: &e%{_lv}% &f(&e%{_pct}%%%&f) &7| &fVí: &e%{_bal}%$"
-        set line 4 of fastboard of {_p} to "&d▎ &fBùa: %{_charmTxt}%"
-        set line 5 of fastboard of {_p} to "&b▎ &fNV: %{_dqLine}%"
-        set line 6 of fastboard of {_p} to "  "
-        # Xóa các dòng thừa nếu vừa chuyển từ Full sang Compact
-        delete line 7 of fastboard of {_p}
-        delete line 8 of fastboard of {_p}
-        delete line 9 of fastboard of {_p}
-        delete line 10 of fastboard of {_p}
-        delete line 11 of fastboard of {_p}
+        sbEnsureBoard({_p}, "compact", false)
+        sbSetLine({_p}, 1, 7, "&f   Thu gọn (/sb mode)")
+        sbSetLine({_p}, 2, 7, " ")
+        sbSetLine({_p}, 3, 7, "&6▎ &fCấp: &e%{_lv}% &f(&e%{_pct}%%%&f) &7| &fVí: &e%{_bal}%$")
+        sbSetLine({_p}, 4, 7, "&d▎ &fBùa: %{_charmTxt}%")
+        sbSetLine({_p}, 5, 7, "&b▎ &fNV: %{_dqLine}%")
+        sbSetLine({_p}, 6, 7, "&e▎ &fGiờ: %sbWorldTimeLine()%")
+        sbSetLine({_p}, 7, 7, "  ")
         stop
 
     # CHẾ ĐỘ ĐẦY ĐỦ (Sạch, phân cấp rõ ràng, không trùng BossBar)
-    set line 1 of fastboard of {_p} to "&6CÁ NHÂN"
-    set line 2 of fastboard of {_p} to "&6▎ &fCấp độ: &e%{_lv}% &f(&e%{_pct}%%%&f)"
-    set line 3 of fastboard of {_p} to "&6▎ &fĐiểm kỹ năng: &a+%{_pts}%"
-    set line 4 of fastboard of {_p} to "&6▎ &fTài sản: &e%{_bal}%$"
-    set line 5 of fastboard of {_p} to "&6▎ &fBùa hộ mệnh: %{_charmTxt}%"
-    set line 6 of fastboard of {_p} to "  "
-    set line 7 of fastboard of {_p} to "&bTIẾN ĐỘ"
-    set line 8 of fastboard of {_p} to "&b▎ %sbMilestoneLine({_p})%"
-    set line 9 of fastboard of {_p} to "&b▎ &fNV Ngày: %{_dqLine}%"
+    sbEnsureBoard({_p}, "full", false)
+    sbSetLine({_p}, 1, 10, "&6CÁ NHÂN")
+    sbSetLine({_p}, 2, 10, "&6▎ &fCấp độ: &e%{_lv}% &f(&e%{_pct}%%%&f)")
+    sbSetLine({_p}, 3, 10, "&6▎ &fĐiểm kỹ năng: &a+%{_pts}%")
+    sbSetLine({_p}, 4, 10, "&6▎ &fTài sản: &e%{_bal}%$")
+    sbSetLine({_p}, 5, 10, "&6▎ &fBùa hộ mệnh: %{_charmTxt}%")
+    sbSetLine({_p}, 6, 10, "  ")
+    sbSetLine({_p}, 7, 10, "&bTIẾN ĐỘ")
+    sbSetLine({_p}, 8, 10, "&b▎ %sbMilestoneLine({_p})%")
+    sbSetLine({_p}, 9, 10, "&b▎ &fNV Ngày: %{_dqLine}%")
+    sbSetLine({_p}, 10, 10, "&b▎ &fGiờ world: %sbWorldTimeLine()%")
 
 on break with priority monitor:
     if event is cancelled:
@@ -331,8 +424,19 @@ on join:
         set {sb::compact::%{_uuid}%} to false
     wait 10 ticks
     if player is online:
+        sbClearBoardCache({_uuid})
         delete {-sb::hud-bars::%{_uuid}%}
         delete {-sb::hud-sig::%{_uuid}%}
+        sbUpdate(player)
+
+on player world change:
+    wait 5 ticks
+    if player is online:
+        sbUpdate(player)
+
+on respawn:
+    wait 5 ticks
+    if player is online:
         sbUpdate(player)
 
 on quit:
@@ -341,6 +445,10 @@ on quit:
     delete {sb::dq-last-world::%uuid of player%}
 
 on load:
+    delete {-sb::board::*}
+    delete {-sb::obj::*}
+    delete {-sb::mode::*}
+    delete {-sb::line::*}
     delete {-sb::hud-bars::*}
     delete {-sb::hud-sig::*}
     delete {sb::hud-bars::*}
@@ -352,6 +460,10 @@ on load:
 on unload:
     loop all players:
         sbHide(loop-player)
+    delete {-sb::board::*}
+    delete {-sb::obj::*}
+    delete {-sb::mode::*}
+    delete {-sb::line::*}
     delete {-sb::hud-bars::*}
     delete {-sb::hud-sig::*}
 
@@ -376,7 +488,7 @@ command /scoreboard [<text>]:
             else:
                 set {sb::compact::%{_uuid}%} to true
                 dbSet("sb_compact", {_uuid}, "1")
-                send "{@prefix} &7Đã chuyển sang bảng &aThu gọn (4 dòng)&7."
+                send "{@prefix} &7Đã chuyển sang bảng &aThu gọn (5 dòng)&7."
             sbUpdate(player)
             stop
 

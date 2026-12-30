@@ -71,6 +71,7 @@ function rpClearSkriptVars(uuid: text):
     delete {lvskill::icd-trident::%{_uuid}%}
     delete {lvskill::msg-cd::%{_uuid}%}
     delete {lvskill::rc-debounce::%{_uuid}%}
+    delete {lvskill::ready::%{_uuid}%::*}
     delete {shop::disc::%{_uuid}%}
     delete {shop::disc::%{_uuid}%::*}
 

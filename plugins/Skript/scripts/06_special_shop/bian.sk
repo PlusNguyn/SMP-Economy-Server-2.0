@@ -2,6 +2,8 @@
 options:
     mystery-title: &5&l✦ &d&lCỬA HÀNG BÍ ẨN &5&l✦
     mystery-prefix: &5[Chợ Bí Ẩn]&r
+    rare-elytra-chance: 5
+    rare-mace-chance: 5
 
 function mysteryStock(key: text, it: item, price: number):
     set {mystery::goods::%{_key}%} to {_it}
@@ -38,7 +40,13 @@ function mysteryEnsureSeason():
             add loop-value to {_keep::*}
             remove loop-value from {_goods::*}
     if {_slots::13} is not set:
-        set {_slots::13} to random element out of {_rare::*}
+        set {_rareRoll} to random number between 0 and 100
+        if {_rareRoll} <= {@rare-elytra-chance}:
+            set {_slots::13} to "elytra"
+        else if {_rareRoll} <= ({@rare-elytra-chance} + {@rare-mace-chance}):
+            set {_slots::13} to "mace"
+        else:
+            set {_slots::13} to "trident"
     loop integers from 1 to 7:
         set {_slot} to 27 + loop-value
         if {_keep::%loop-value%} is set:

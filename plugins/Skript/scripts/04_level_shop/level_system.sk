@@ -24,7 +24,7 @@ options:
     # Trừ cấp khi chết (nhẹ, không mất điểm chỉ số)
     death-loss-min: 1
     death-loss-max: 3
-    cap-crit: 60
+    cap-crit: 70
 
 function lvNeedXp(lv: number) :: number:
     set {_l} to max(1, floor({_lv}))
@@ -69,7 +69,7 @@ function lvGetStat(p: player, key: text) :: number:
 
 function lvGetLuckBonus(p: player) :: number:
     set {_luck} to lvGetStat({_p}, "luck")
-    return 1 + min(0.4, {_luck} * 0.004)
+    return 1 + min(0.7, {_luck} * 0.004)
 
 function lvSyncAttributes(p: player):
     if {_p} is not online:
@@ -140,7 +140,7 @@ function lvAddXp(p: player, rawXp: number):
         play sound "entity.player.levelup" with volume 0.9 and pitch 1.1 to {_p}
         set {_curLv} to {lv::level::%{_uuid}%}
         if {_ptsEarned} > 0:
-            send "{@prefix} &a&lLÊN CẤP! &fLV: &e%{_curLv}% &7| &a+%{_ptsEarned}% điểm kỹ năng &f(Có: &e%{lv::pts::%{_uuid}%}%&f) &8— mở /capdo để chọn!" to {_p}
+            send "{@prefix} &a&lLÊN CẤP! &fLV: &e%{_curLv}% &7| &a+%{_ptsEarned}% điểm tiềm năng &f(Có: &e%{lv::pts::%{_uuid}%}%&f) &8— mở /capdo để nâng ngẫu nhiên!" to {_p}
         else if {_curLv} < {@max-level}:
             set {_nextMil} to (floor({_curLv} / 10) + 1) * 10
             send "{@prefix} &a&lLÊN CẤP! &fLV: &e%{_curLv}% &8(Mốc +1 điểm tiếp: LV %{_nextMil}%)" to {_p}

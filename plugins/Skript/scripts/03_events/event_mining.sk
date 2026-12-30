@@ -32,7 +32,9 @@ on break with priority high:
         stop
     set {_loc} to location of event-block
     if {em::placed::%{_loc}%} is true:
-        delete {em::placed::%{_loc}%}
+        wait 1 tick
+        if block at {_loc} is air:
+            delete {em::placed::%{_loc}%}
         stop
     if level of silk touch of player's tool > 0:
         stop

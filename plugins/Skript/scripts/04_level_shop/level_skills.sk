@@ -1,9 +1,10 @@
 # ============================================================
-# KỸ NĂNG VŨ KHÍ & CÔNG CỤ THEO CẤP ĐỘ 10–1000 (04_level_shop/level_skills.sk)
+# KÍCH HOẠT KỸ NĂNG VŨ KHÍ & CÔNG CỤ THEO CẤP ĐỘ 10–1000 (04_level_shop/level_skills.sk)
 # - Mỗi 10 cấp tăng 1 bậc sức mạnh (tier = floor(min(1000, lv) / 10), tối đa 100 bậc tại LV 1000)
-# - Kích hoạt bằng CHUỘT PHẢI (cận chiến & công cụ chính không cần Shift;
-#   Cung/Nỏ/Đinh Ba/Cần Câu dùng Shift + Chuột phải để không vướng thao tác gốc)
-# - Có thể xem & kích hoạt qua GUI /kynang (/skill, /skills) hoặc lệnh nhanh
+# - Công cụ (Cúp, Rìu, Xẻng, Cuốc): Chuột phải chuẩn bị (4s) rồi ĐÀO block tương ứng để kích hoạt!
+# - Vũ khí cận chiến (Kiếm, Chùy, Giáo): Chuột phải trực tiếp
+# - Cung/Nỏ/Đinh Ba/Cần Câu: Shift + Chuột phải để không vướng thao tác gốc
+# - Có thể xem trạng thái qua GUI /kynang (/skill, /skills) hoặc lệnh nhanh
 #
 # VŨ KHÍ (5):
 # - Kiếm     (LV 15+): Trảm Huyết Tối Đa — chém theo % máu tối đa mục tiêu + chém sóng AoE khi bật
@@ -363,6 +364,7 @@ function lvSkillActivateMine(p: player, silentOnCd: boolean):
     else:
         apply haste 1 to {_p} for {_ts}
     play sound "entity.player.levelup" with volume 0.7 and pitch 1.5 to {_p}
+    send action bar "&e&l✦ ĐÀO NHANH! &a(Haste %{_amp}% • %{_dur}%s)" to {_p}
     send "{@prefix} &e&lĐÀO NHANH &a(Haste %{_amp}% • %{_dur}%s)&a! &8(Hồi chiêu {@cd-mine}s sau khi kết thúc)" to {_p}
 
 function lvSkillActivateTree(p: player, silentOnCd: boolean):
@@ -434,8 +436,21 @@ function lvSkillActivateRod(p: player, silentOnCd: boolean):
     send "{@prefix} &3&lPHÚC LỘC NGƯ ÔNG &a(May Mắn %{_luck}% • +%{_bonus}%$/cá • %{_dur}%s)&a! &8(Hồi chiêu {@cd-rod}s)" to {_p}
 
 # ============================================================
+# CHUẨN BỊ KỸ NĂNG CÔNG CỤ (CHUỘT PHẢI → ĐÀO BLOCK TƯƠNG ỨNG ĐỂ KÍCH HOẠT)
+# ============================================================
+function lvSkillReadyTool(p: player, key: text, label: text, reqLv: number, blockHint: text):
+    if lvSkillCanTrigger({_p}, {_key}, {_label}, {_reqLv}, true) is false:
+        stop
+    set {_u} to uuid of {_p}
+    set {_now} to unix timestamp of now
+    set {lvskill::ready::%{_u}%::%{_key}%} to {_now} + 4
+    play sound "block.amethyst_block.chime" with volume 0.7 and pitch 1.4 to {_p}
+    send action bar "&e✦ Sẵn sàng &l%{_label}% &e(4s) — Đào %{_blockHint}% để kích hoạt!" to {_p}
+
+# ============================================================
 # KÍCH HOẠT BẰNG CHUỘT PHẢI
-# - Vũ khí cận chiến (kiếm, chùy, giáo) & công cụ (cúp, rìu, xẻng, cuốc): CHUỘT PHẢI trực tiếp!
+# - Công cụ (cúp, rìu, xẻng, cuốc): CHUỘT PHẢI chuẩn bị (4s) → đào block tương ứng để kích hoạt!
+# - Vũ khí cận chiến (kiếm, chùy, giáo): CHUỘT PHẢI trực tiếp!
 # - Tự bỏ qua khi click entity / rương / cửa / block tương tác / bóc vỏ gỗ / xới đất / làm đường
 # - Cung / Nỏ / Đinh Ba / Cần Câu: Shift + Chuột phải (tránh mất hồi chiêu khi bắn/quăng/câu)
 # ============================================================
@@ -462,25 +477,25 @@ on right click:
     # 1) Công cụ cần kiểm tra trước ("pickaxe" chứa "axe", "crossbow" chứa "bow")
     if {_t} contains "pickaxe":
         set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
-        lvSkillActivateMine(player, true)
+        lvSkillReadyTool(player, "mine", "Đào Nhanh", 10, "đá/quặng")
     else if {_t} contains "axe":
         if player is not sneaking:
             if {_bt} contains "log" or "wood" or "stem" or "hyphae" or "bamboo block" or "copper":
                 stop
         set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
-        lvSkillActivateTree(player, true)
+        lvSkillReadyTool(player, "tree", "Chặt Cây & Phá Giáp", 20, "gỗ")
     else if {_t} contains "shovel":
         if player is not sneaking:
             if {_bt} contains "grass block" or "dirt" or "podzol" or "mycelium" or "campfire":
                 stop
         set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
-        lvSkillActivateShovel(player, true)
+        lvSkillReadyTool(player, "shovel", "Địa Chấn Xúc Nhanh", 15, "đất/cát/sỏi")
     else if {_t} contains "hoe":
         if player is not sneaking:
             if {_bt} contains "grass block" or "dirt" or "farmland" or "mud" or "moss":
                 stop
         set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
-        lvSkillActivateHoe(player, true)
+        lvSkillReadyTool(player, "hoe", "Mùa Màng Bội Thu", 15, "cây trồng")
     else if {_t} contains "sword":
         set {lvskill::rc-debounce::%{_u}%} to {_now} + 0.25
         lvSkillActivateSword(player, true)
@@ -699,6 +714,36 @@ on break with priority monitor:
     set {_tier} to lvSkillTier(player)
     set {_loc} to location of event-block
     set {_tName} to "%type of player's tool%" in lower case
+    set {_now} to unix timestamp of now
+
+    # 0) Kích hoạt kỹ năng công cụ đã chuẩn bị (chuột phải + đào block tương ứng)
+    if {_tName} contains "pickaxe":
+        if ({lvskill::ready::%{_uuid}%::mine} ? 0) >= {_now}:
+            if type of event-block is tagged with minecraft block tag "mineable/pickaxe":
+                delete {lvskill::ready::%{_uuid}%::mine}
+                lvSkillActivateMine(player, true)
+    else if {_tName} contains "axe":
+        if ({lvskill::ready::%{_uuid}%::tree} ? 0) >= {_now}:
+            set {_bTypeTxt} to "%type of event-block%" in lower case
+            if {_bTypeTxt} contains "log" or "stem" or "hyphae":
+                delete {lvskill::ready::%{_uuid}%::tree}
+                lvSkillActivateTree(player, true)
+            else if type of event-block is tagged with minecraft block tag "mineable/axe":
+                delete {lvskill::ready::%{_uuid}%::tree}
+                lvSkillActivateTree(player, true)
+    else if {_tName} contains "shovel":
+        if ({lvskill::ready::%{_uuid}%::shovel} ? 0) >= {_now}:
+            if type of event-block is tagged with minecraft block tag "mineable/shovel":
+                delete {lvskill::ready::%{_uuid}%::shovel}
+                lvSkillActivateShovel(player, true)
+    else if {_tName} contains "hoe":
+        if ({lvskill::ready::%{_uuid}%::hoe} ? 0) >= {_now}:
+            if lvSkillIsMatureCrop(event-block) is true:
+                delete {lvskill::ready::%{_uuid}%::hoe}
+                lvSkillActivateHoe(player, true)
+            else if type of event-block is tagged with minecraft block tag "mineable/hoe":
+                delete {lvskill::ready::%{_uuid}%::hoe}
+                lvSkillActivateHoe(player, true)
 
     # 1) Chặt cây nhanh khi đang kích hoạt
     if lvSkillIsActive(player, "tree") is true:
@@ -803,13 +848,13 @@ function openLvSkillGUI(p: player):
     set slot 15 of {_gui} to 1 of trident named "&b&lĐinh Ba: Lôi Triều &7(LV 30+)" with lore "&7+%lvSkillTridentDmgPct({_tier})%%% DMG • %lvSkillTridentBoltChance({_tier})%%% sét (+%lvSkillTridentBoltDmg({_tier})%)", "&7%lvSkillTridentDur({_tier})%s &8| CD {@cd-trident}s | %{_stTrident}%" and "&fShift+Phải cầm Đinh Ba &8| Click để bật"
 
     # --- HÀNG 3: 5 KỸ NĂNG CÔNG CỤ ---
-    set slot 20 of {_gui} to 1 of golden pickaxe named "&e&lCúp: Đào Nhanh &7(LV 10+)" with lore "&7Haste %lvSkillMineHaste({_tier})% trong &e%lvSkillMineDur({_tier})%s", "&7CD {@cd-mine}s &8| %{_stMine}%" and "&fChuột phải cầm Cúp &8| Click để bật"
+    set slot 20 of {_gui} to 1 of golden pickaxe named "&e&lCúp: Đào Nhanh &7(LV 10+)" with lore "&7Haste %lvSkillMineHaste({_tier})% trong &e%lvSkillMineDur({_tier})%s", "&7CD {@cd-mine}s &8| %{_stMine}%" and "&fChuột phải + đào đá/quặng &8(không cần GUI)"
 
-    set slot 21 of {_gui} to 1 of golden axe named "&a&lRìu: Chặt Cây &7(LV 20+)" with lore "&7Chặt %lvSkillTreeMaxLogs({_tier})% gỗ/cây • +%lvSkillAxeDmgPct({_tier})%%% DMG rìu", "&7%lvSkillTreeDur({_tier})%s &8| CD {@cd-tree}s | %{_stTree}%" and "&fChuột phải cầm Rìu &8| Click để bật"
+    set slot 21 of {_gui} to 1 of golden axe named "&a&lRìu: Chặt Cây &7(LV 20+)" with lore "&7Chặt %lvSkillTreeMaxLogs({_tier})% gỗ/cây • +%lvSkillAxeDmgPct({_tier})%%% DMG rìu", "&7%lvSkillTreeDur({_tier})%s &8| CD {@cd-tree}s | %{_stTree}%" and "&fChuột phải + chặt gỗ &8(không cần GUI)"
 
-    set slot 22 of {_gui} to 1 of golden shovel named "&6&lXẻng: Địa Chấn &7(LV 15+)" with lore "&7Haste %lvSkillShovelHaste({_tier})% • Speed I • x2 tiền block", "&7%lvSkillShovelDur({_tier})%s &8| CD {@cd-shovel}s | %{_stShovel}%" and "&fChuột phải cầm Xẻng &8| Click để bật"
+    set slot 22 of {_gui} to 1 of golden shovel named "&6&lXẻng: Địa Chấn &7(LV 15+)" with lore "&7Haste %lvSkillShovelHaste({_tier})% • Speed I • x2 tiền block", "&7%lvSkillShovelDur({_tier})%s &8| CD {@cd-shovel}s | %{_stShovel}%" and "&fChuột phải + đào đất/cát &8(không cần GUI)"
 
-    set slot 23 of {_gui} to 1 of golden hoe named "&2&lCuốc: Bội Thu &7(LV 15+)" with lore "&7+%lvSkillHoeBonusMoney({_tier})%$/cây chín • Hồi +3 đói", "&7%lvSkillHoeDur({_tier})%s &8| CD {@cd-hoe}s | %{_stHoe}%" and "&fChuột phải cầm Cuốc &8| Click để bật"
+    set slot 23 of {_gui} to 1 of golden hoe named "&2&lCuốc: Bội Thu &7(LV 15+)" with lore "&7+%lvSkillHoeBonusMoney({_tier})%$/cây chín • Hồi +3 đói", "&7%lvSkillHoeDur({_tier})%s &8| CD {@cd-hoe}s | %{_stHoe}%" and "&fChuột phải + thu hoạch cây &8(không cần GUI)"
 
     set slot 24 of {_gui} to 1 of fishing rod named "&3&lCần Câu: Ngư Ông &7(LV 20+)" with lore "&7May Mắn %lvSkillRodLuckAmp({_tier})% • +%lvSkillRodBonusMoney({_tier})%$/cá", "&7%lvSkillRodDur({_tier})%s &8| CD {@cd-rod}s | %{_stRod}%" and "&fShift+Phải cầm Cần Câu &8| Click để bật"
 
@@ -819,7 +864,7 @@ function openLvSkillGUI(p: player):
     set slot 33 of {_gui} to 1 of anvil named "&b&lBền Bỉ Thợ Mỏ &7(LV 50+)" with lore "&7Hồi 1 độ bền công cụ: &a%lvSkillUnbreakChance({_tier})%%%"
 
     set slot 36 of {_gui} to 1 of arrow named "&e&l◀ Quay về /capdo"
-    set slot 40 of {_gui} to 1 of book named "&e&lCách Dùng Nhanh" with lore "&7• Cận chiến/công cụ: &fChuột phải", "&7• Cung/Nỏ/Đinh Ba/Cần Câu: &fShift+Phải" and "&8Chỉ dùng ở chế độ Sinh Tồn"
+    set slot 40 of {_gui} to 1 of book named "&e&lCách Dùng Nhanh" with lore "&7• Công cụ (Cúp/Rìu/Xẻng/Cuốc): &fChuột phải + đào block", "&7• Cận chiến: &fChuột phải &8| Cung/Đinh Ba/Cần: &fShift+Phải" and "&8Chỉ dùng ở chế độ Sinh Tồn"
     set slot 44 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
     open {_gui} to {_p}
 
@@ -875,6 +920,7 @@ on quit:
     delete {lvskill::chopping::%{_u}%}
     delete {lvskill::aoe::%{_u}%}
     delete {lvskill::rc-debounce::%{_u}%}
+    delete {lvskill::ready::%{_u}%::*}
     delete {lvskill::msg-cd::%{_u}%}
     delete {lvskill::icd-sword::%{_u}%}
     delete {lvskill::icd-mace::%{_u}%}
@@ -884,6 +930,7 @@ on unload:
     delete {lvskill::chopping::*}
     delete {lvskill::aoe::*}
     delete {lvskill::rc-debounce::*}
+    delete {lvskill::ready::*}
     delete {lvskill::msg-cd::*}
     loop all players:
         if name of loop-player's current inventory is "{@gui-title}":

@@ -23,8 +23,13 @@ function emNightBossAlive() :: boolean:
 
 function cleanupNightBoss():
     emForceLoadClear("nightboss_main")
-    if {nb::boss} is set:
-        delete {nb::boss}
+    loop all worlds:
+        loop all living entities in loop-world:
+            if text data tag "smp:nightboss" of loop-entity is set:
+                delete loop-entity
+            else if {nb::boss-uuid} is set:
+                if uuid of loop-entity is {nb::boss-uuid}:
+                    delete loop-entity
     delete boss bar with id "survival_events:boss"
     delete {nb::boss}
     delete {nb::boss-uuid}
@@ -34,6 +39,7 @@ function cleanupNightBoss():
     delete {nb::max-hp}
     delete {nb::cur-dmg}
     delete {nb::next-true-hit}
+    delete {nb::despawn-on-day}
 
 function spawnNightBoss(w: world):
     if {_w} is not set:
@@ -58,6 +64,10 @@ function spawnNightBoss(w: world):
     set {nb::cur-dmg} to {_dmg}
     set {nb::pot} to {_pot}
     set {nb::next-true-hit} to (unix timestamp of now) + 10
+    if emPhaseFromTime(time in {_w}) is "DAY":
+        set {nb::despawn-on-day} to false
+    else:
+        set {nb::despawn-on-day} to true
     set persistent data tag "smp:nightboss" of {_boss} to "1"
     set display name of {_boss} to "&4&l☠ CHÚA TỂ BÓNG ĐÊM &7(%{_hp}% HP • Quỹ %emFormatShortMoney({_pot})%$)"
     set max health of {_boss} to {_hp}
@@ -133,6 +143,16 @@ on death:
     cleanupNightBoss()
 
 every 2 seconds:
+    set {_w} to emWorld()
+    if {_w} is set:
+        set {_phase} to emPhaseFromTime(time in {_w})
+        if {_phase} is "DAY":
+            if {nb::despawn-on-day} is true:
+                broadcast "&7[Boss Đêm] &eTrời đã sáng — Chúa Tể Bóng Đêm đã biến mất!"
+                cleanupNightBoss()
+                stop
+        else if emNightBossAlive() is true:
+            set {nb::despawn-on-day} to true
     if emNightBossAlive() is false:
         stop
     if (unix timestamp of now) >= ({nb::next-true-hit} ? 0):
@@ -150,10 +170,45 @@ every 2 seconds:
                 send action bar "&4☠ Boss Đêm đánh xuyên giáp!" to loop-player
                 exit loop
 
+on entity added to world:
+    if text data tag "smp:nightboss" of event-entity is set:
+        set {_entId} to uuid of event-entity
+        set {_loc} to location of event-entity
+        wait 1 tick
+        if {nb::boss-uuid} is not set:
+            loop all living entities in radius 3 around {_loc}:
+                if uuid of loop-entity is {_entId}:
+                    delete loop-entity
+        else if {_entId} is not {nb::boss-uuid}:
+            loop all living entities in radius 3 around {_loc}:
+                if uuid of loop-entity is {_entId}:
+                    delete loop-entity
+
+on load:
+    cleanupNightBoss()
+
 on unload:
+    if {em::forceload::nightboss_main::dim} is set:
+        execute console command "minecraft:execute in %{em::forceload::nightboss_main::dim}% run forceload remove %{em::forceload::nightboss_main::x}% %{em::forceload::nightboss_main::z}%"
+        delete {em::forceload::nightboss_main::*}
+        delete {em::forceload::nightboss_main}
+    loop all worlds:
+        loop all living entities in loop-world:
+            if text data tag "smp:nightboss" of loop-entity is set:
+                delete loop-entity
+            else if {nb::boss-uuid} is set:
+                if uuid of loop-entity is {nb::boss-uuid}:
+                    delete loop-entity
     delete boss bar with id "survival_events:boss"
-    if {nb::boss} is set:
-        delete {nb::boss}
+    delete {nb::boss}
+    delete {nb::boss-uuid}
+    delete {nb::pot}
+    delete {nb::dmg::*}
+    delete {nb::names::*}
+    delete {nb::max-hp}
+    delete {nb::cur-dmg}
+    delete {nb::next-true-hit}
+    delete {nb::despawn-on-day}
 
 command /bossdem [<text>]:
     aliases: /nightboss

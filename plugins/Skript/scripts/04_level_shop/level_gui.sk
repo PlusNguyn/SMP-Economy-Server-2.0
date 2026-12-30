@@ -6,14 +6,14 @@
 
 options:
     prefix: &a[Cấp Độ]&r
-    gui-title: &2&l✦ CẤP ĐỘ & ĐIỂM KỸ NĂNG ✦
+    gui-title: &2&l✦ CẤP ĐỘ & TIỀM NĂNG ✦
     max-level: 9999
-    cap-atk: 250
-    cap-crit: 60
-    cap-hp: 400
-    cap-armor: 120
-    cap-speed: 60
-    cap-luck: 100
+    cap-atk: 500
+    cap-crit: 350
+    cap-hp: 500
+    cap-armor: 250
+    cap-speed: 250
+    cap-luck: 175
 
 function lvStatCap(key: text) :: number:
     if {_key} is "crit":
@@ -41,41 +41,62 @@ function lvStatLabel(key: text) :: text:
         return "&fTốc Độ (Speed)"
     return "&2May Mắn (Luck)"
 
-function lvAddStatPoint(p: player, key: text, count: number):
+function lvAddRandomStatPoint(p: player, count: number):
     set {_uuid} to uuid of {_p}
     set {_availPts} to {lv::pts::%{_uuid}%} ? 0
     if {_availPts} <= 0:
-        send "{@prefix} &cBạn chưa có điểm kỹ năng! &7(Mỗi 10 cấp nhận +1 điểm)" to {_p}
+        send "{@prefix} &cBạn chưa có điểm tiềm năng! &7(Mỗi 10 cấp nhận +1 điểm)" to {_p}
         play sound "block.note_block.bass" with volume 0.7 and pitch 0.9 to {_p}
         stop
-    set {_cur} to {lv::stat::%{_uuid}%::%{_key}%} ? 0
-    set {_cap} to lvStatCap({_key})
-    if {_cur} >= {_cap}:
-        send "{@prefix} &e%lvStatLabel({_key})% &eđã đạt trần tối đa (%{_cap}%)!" to {_p}
+    set {_toSpend} to min({_availPts}, max(1, floor({_count})))
+    set {_spent} to 0
+    set {_lastPick} to ""
+    set {_allStats::*} to "atk", "crit", "hp", "armor", "speed" and "luck"
+    delete {_gains::*}
+    loop {_toSpend} times:
+        delete {_pool::*}
+        loop {_allStats::*}:
+            set {_k} to loop-value-2
+            if ({lv::stat::%{_uuid}%::%{_k}%} ? 0) < lvStatCap({_k}):
+                add {_k} to {_pool::*}
+        if size of {_pool::*} <= 0:
+            exit loop
+        set {_pick} to a random element out of {_pool::*}
+        subtract 1 from {lv::pts::%{_uuid}%}
+        add 1 to {lv::stat::%{_uuid}%::%{_pick}%}
+        add 1 to {_gains::%{_pick}%}
+        set {_lastPick} to {_pick}
+        add 1 to {_spent}
+    if {_spent} <= 0:
+        send "{@prefix} &eTất cả chỉ số tiềm năng đã đạt trần tối đa!" to {_p}
         play sound "block.note_block.bass" with volume 0.7 and pitch 0.9 to {_p}
         stop
-    set {_room} to {_cap} - {_cur}
-    set {_add} to min({_availPts}, min({_room}, max(1, floor({_count}))))
-    subtract {_add} from {lv::pts::%{_uuid}%}
-    add {_add} to {lv::stat::%{_uuid}%::%{_key}%}
     lvSavePlayer({_uuid})
     lvSyncAttributes({_p})
-    play sound "entity.experience_orb.pickup" with volume 0.85 and pitch 1.35 to {_p}
-    send "{@prefix} &aĐã cộng &e+%{_add}% &avào %lvStatLabel({_key})% &7(%{lv::stat::%{_uuid}%::%{_key}%}%/%{_cap}% • còn &e%{lv::pts::%{_uuid}%}% &7điểm)" to {_p}
+    if {_spent} is 1:
+        play sound "entity.experience_orb.pickup" with volume 0.85 and pitch 1.35 to {_p}
+        send "{@prefix} &d✦ Nâng ngẫu nhiên: &a+1 &fvào %lvStatLabel({_lastPick})% &7(%{lv::stat::%{_uuid}%::%{_lastPick}%}%/%lvStatCap({_lastPick})% • còn &e%{lv::pts::%{_uuid}%}% &7điểm)" to {_p}
+    else:
+        play sound "entity.player.levelup" with volume 0.8 and pitch 1.25 to {_p}
+        set {_summary} to ""
+        loop {_allStats::*}:
+            set {_k} to loop-value
+            if ({_gains::%{_k}%} ? 0) > 0:
+                if {_summary} is not "":
+                    set {_summary} to "%{_summary}%&7, "
+                set {_summary} to "%{_summary}%%lvStatLabel({_k})% &a+%{_gains::%{_k}%}%"
+        send "{@prefix} &d✦ Đã nâng ngẫu nhiên &e%{_spent}% điểm&d: %{_summary}% &7(còn &e%{lv::pts::%{_uuid}%}% &7điểm)" to {_p}
     openLevelGUI({_p})
 
 function lvBuildStatIcon(p: player, key: text, icon: item, perPt: text, totalTxt: text) :: item:
     set {_uuid} to uuid of {_p}
     set {_cur} to {lv::stat::%{_uuid}%::%{_key}%} ? 0
     set {_cap} to lvStatCap({_key})
-    set {_pts} to {lv::pts::%{_uuid}%} ? 0
     set name of {_icon} to "%lvStatLabel({_key})% &7(%{_cur}%/%{_cap}%)"
     if {_cur} >= {_cap}:
         set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)" and "&6✔ Đã đạt trần tối đa!"
-    else if {_pts} > 0:
-        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)", "&eTrái: +1 &8| &ePhải: +5" and "&bShift+Trái: Cộng tất cả"
     else:
-        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)" and "&8Cần điểm kỹ năng (mỗi 10 LV +1đ)"
+        set lore of {_icon} to "&7Hiệu lực: &a%{_totalTxt}% &8(%{_perPt}%)" and "&8Nâng ngẫu nhiên qua nút ở giữa"
     return {_icon}
 
 function openLevelGUI(p: player):
@@ -114,6 +135,10 @@ function openLevelGUI(p: player):
     set slot 10 of {_gui} to lvBuildStatIcon({_p}, "atk", 1 of iron sword, "+0.1 DMG/đ", "+%{_atkVal}% DMG")
     set slot 11 of {_gui} to lvBuildStatIcon({_p}, "crit", 1 of blaze powder, "+0.2%%/đ", "+%{_critVal}%%%")
     set slot 12 of {_gui} to lvBuildStatIcon({_p}, "hp", 1 of golden apple, "+0.2 HP/đ", "+%{_hpVal}% HP")
+    if {_pts} > 0:
+        set slot 13 of {_gui} to 1 of amethyst shard named "&d&l✦ Nâng Ngẫu Nhiên ✦" with lore "&7Điểm hiện có: &a&l%{_pts}%", "&7Cộng ngẫu nhiên vào 1 trong 6 chỉ số chưa max", "&eTrái: +1 &8| &ePhải: +5" and "&bShift+Trái: Cộng tất cả"
+    else:
+        set slot 13 of {_gui} to 1 of amethyst shard named "&d&l✦ Nâng Ngẫu Nhiên ✦" with lore "&7Điểm hiện có: &c0", "&7Cộng ngẫu nhiên vào 1 trong 6 chỉ số chưa max" and "&8Cần điểm tiềm năng (mỗi 10 LV +1đ)"
     set slot 14 of {_gui} to lvBuildStatIcon({_p}, "armor", 1 of iron chestplate, "+0.08/đ", "+%{_armorVal}%")
     set slot 15 of {_gui} to lvBuildStatIcon({_p}, "speed", 1 of feather, "+0.2%%/đ", "+%{_speedVal}%%%")
     set slot 16 of {_gui} to lvBuildStatIcon({_p}, "luck", 1 of emerald, "+0.4%%/đ", "+%{_luckVal}%%%")
@@ -137,18 +162,11 @@ on inventory click:
             set {_amt} to 9999
         else if "%click type%" contains "right":
             set {_amt} to 5
-        if {_s} is 10:
-            lvAddStatPoint(player, "atk", {_amt})
-        else if {_s} is 11:
-            lvAddStatPoint(player, "crit", {_amt})
-        else if {_s} is 12:
-            lvAddStatPoint(player, "hp", {_amt})
-        else if {_s} is 14:
-            lvAddStatPoint(player, "armor", {_amt})
-        else if {_s} is 15:
-            lvAddStatPoint(player, "speed", {_amt})
-        else if {_s} is 16:
-            lvAddStatPoint(player, "luck", {_amt})
+        if {_s} is 13:
+            lvAddRandomStatPoint(player, {_amt})
+        else if {_s} is 10 or 11 or 12 or 14 or 15 or 16:
+            send "{@prefix} &7Tiềm năng nay nâng &dngẫu nhiên&7! Hãy bấm nút &d✦ Nâng Ngẫu Nhiên ✦ &7ở giữa." to player
+            play sound "block.note_block.bass" with volume 0.6 and pitch 1.0 to player
         else if {_s} is 18:
             close inventory of player
             wait 1 tick
@@ -213,7 +231,7 @@ command /capdo [<text>] [<text>] [<text>]:
                     add floor({_amt}) to {lv::pts::%{_u}%}
                     lvSavePlayer({_u})
                     send "{@prefix} &aĐã cộng %floor({_amt})% điểm kỹ năng cho %{_t}% (Hiện có: %{lv::pts::%{_u}%}%)."
-                    send "{@prefix} &aBạn nhận được &e+%floor({_amt})% điểm kỹ năng &a(Mở /capdo để chọn)!" to {_t}
+                    send "{@prefix} &aBạn nhận được &e+%floor({_amt})% điểm tiềm năng &a(Mở /capdo để nâng ngẫu nhiên)!" to {_t}
             stop
         if sender is a player:
             openLevelGUI(player)

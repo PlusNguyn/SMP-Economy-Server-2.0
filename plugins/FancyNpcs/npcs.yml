@@ -157,7 +157,7 @@ npcs:
       ANY_CLICK:
         '1':
           action: player_command
-          value: world
+          value: choi
   24316be2-4ade-42ad-a836-66977fdd4b86:
     name: HopQuaBiAn
     creator: 6cc84ef8-22d3-302e-a5d3-24e9806794ac

@@ -9,6 +9,10 @@ options:
     ren-prefix: &6[Rèn & Tinh Luyện]&r
     ren-title: &6&l✦ RÈN & TINH LUYỆN (+999) ✦
     max-upgrade: 999
+    weapon-dmg-hp-per-lv: 0.15
+    tool-speed-pct-per-lv: 0.15
+    tool-luck-pct-per-lv: 0.10
+    tool-luck-attr-per-lv: 0.005
 
 function upgItemCategory(it: item) :: text:
     if {_it} is not set:
@@ -96,14 +100,15 @@ function upgApplyLoreAndMeta(it: item, lv: number, cat: text) :: item:
     set number data tag "smp:upgrade_lv" of {_res} to {_lv}
     set {_bonusLine} to ""
     if {_cat} is "weapon":
-        set {_dmgAdd} to round({_lv} * 0.08 * 10) / 10
-        set {_bonusLine} to "&c• Sát thương bonus: &f+%{_dmgAdd}%"
+        set {_dmgAdd} to round({_lv} * {@weapon-dmg-hp-per-lv} * 10) / 10
+        set {_bonusLine} to "&c• Sát thương bonus: &f+%{_dmgAdd}% DMG"
     else if {_cat} is "armor":
         set {_redPct} to round(min(18, {_lv} * 0.018) * 10) / 10
         set {_bonusLine} to "&b• Giảm sát thương: &f-%{_redPct}%%%/mảnh"
     else:
-        set {_spdPct} to round({_lv} * 0.12)
-        set {_bonusLine} to "&e• Hiệu suất đào bonus: &f+%{_spdPct}%%%"
+        set {_spdPct} to round({_lv} * {@tool-speed-pct-per-lv})
+        set {_luckPct} to min(100, round({_lv} * {@tool-luck-pct-per-lv}))
+        set {_bonusLine} to "&e• Hiệu suất: &f+%{_spdPct}%%% &8| &2May mắn: &f+%{_luckPct}%%%"
     set line 1 of lore of {_res} to "&6&l✦ Cấp nâng cấp: &e&l+%{_lv}% &7/ {@max-upgrade}"
     set line 2 of lore of {_res} to {_bonusLine}
     set line 3 of lore of {_res} to "&8Dùng /ren để tiếp tục nâng cấp"
@@ -149,13 +154,28 @@ function upgTryUpgradeHand(p: player, steps: number):
         send "{@ren-prefix} &aĐã nâng cấp &e+%{_done}% &alần → hiện tại &6&l+%{_finalLv}%&a!" to {_p}
         dbLog("upgrade", name of {_p}, "%{_cat}% -> +%{_finalLv}% (+%{_done}%)")
 
+# Đánh dấu đạn từ vũ khí tầm xa (cung / nỏ / đinh ba) để áp dụng bonus DMG
+on shoot:
+    if shooter is not a player:
+        stop
+    if upgItemCategory(shooter's tool) is "weapon":
+        set {_wLv} to upgGetLevel(shooter's tool)
+        if {_wLv} > 0:
+            set persistent data tag "smp:upgrade_wlv" of event-projectile to "%{_wLv}%"
+
 # Áp dụng sức mạnh thực tế từ cấp nâng cấp vũ khí / giáp / công cụ
 on damage with priority high:
-    if attacker is a player:
+    if attacker is a projectile:
+        set {_projLvTxt} to text data tag "smp:upgrade_wlv" of attacker
+        if {_projLvTxt} is set:
+            set {_projLv} to ({_projLvTxt} parsed as number) ? 0
+            if {_projLv} > 0:
+                add ({_projLv} * {@weapon-dmg-hp-per-lv} / 2) to damage
+    else if attacker is a player:
         set {_wLv} to upgGetLevel(attacker's tool)
         if {_wLv} > 0:
             if upgItemCategory(attacker's tool) is "weapon":
-                add ({_wLv} * 0.04) to damage
+                add ({_wLv} * {@weapon-dmg-hp-per-lv} / 2) to damage
     if victim is a player:
         set {_totalArmorLv} to upgGetLevel(helmet of victim) + upgGetLevel(chestplate of victim) + upgGetLevel(leggings of victim) + upgGetLevel(boots of victim)
         if {_totalArmorLv} > 0:
@@ -163,16 +183,112 @@ on damage with priority high:
             set {_red} to min(0.45, {_totalArmorLv} * 0.000112)
             set damage to damage * (1 - {_red})
 
-# Công cụ nâng cấp cao hỗ trợ Haste nhẹ khi cầm
+# Đồng bộ tốc độ đào (block_break_speed) & may mắn (luck) từ công cụ nâng cấp
+function upgSyncToolAttributes(p: player):
+    if {_p} is not online:
+        stop
+    set {_uuid} to uuid of {_p}
+    set {_wantLv} to 0
+    if upgItemCategory({_p}'s tool) is "tool":
+        set {_wantLv} to upgGetLevel({_p}'s tool)
+    set {_curLv} to {upg::applied-tool-lv::%{_uuid}%} ? 0
+    if {_wantLv} is {_curLv}:
+        stop
+    if {_curLv} > 0:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:block_break_speed modifier remove smp:upg_mining_speed"
+        execute console command "minecraft:attribute %{_uuid}% minecraft:luck modifier remove smp:upg_luck"
+    if {_wantLv} > 0:
+        set {_spdMult} to ({_wantLv} * {@tool-speed-pct-per-lv}) / 100
+        set {_luckAdd} to round({_wantLv} * {@tool-luck-attr-per-lv} * 100) / 100
+        execute console command "minecraft:attribute %{_uuid}% minecraft:block_break_speed modifier add smp:upg_mining_speed %{_spdMult}% add_multiplied_base"
+        execute console command "minecraft:attribute %{_uuid}% minecraft:luck modifier add smp:upg_luck %{_luckAdd}% add_value"
+        set {upg::applied-tool-lv::%{_uuid}%} to {_wantLv}
+    else:
+        delete {upg::applied-tool-lv::%{_uuid}%}
+
+function upgClearToolAttributes(p: player):
+    set {_uuid} to uuid of {_p}
+    if {upg::applied-tool-lv::%{_uuid}%} is set:
+        execute console command "minecraft:attribute %{_uuid}% minecraft:block_break_speed modifier remove smp:upg_mining_speed"
+        execute console command "minecraft:attribute %{_uuid}% minecraft:luck modifier remove smp:upg_luck"
+        delete {upg::applied-tool-lv::%{_uuid}%}
+
+function upgIsFortuneBonusBlock(b: block) :: boolean:
+    set {_bt} to type of {_b}
+    if {_bt} is coal ore or deepslate coal ore or copper ore or deepslate copper ore or iron ore or deepslate iron ore:
+        return true
+    if {_bt} is lapis ore or deepslate lapis ore or redstone ore or deepslate redstone ore or nether quartz ore:
+        return true
+    if {_bt} is gold ore or deepslate gold ore or nether gold ore or diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore or ancient debris:
+        return true
+    if {_bt} is melon or pumpkin:
+        return true
+    if {_bt} is wheat or carrots or potatoes:
+        if "%block data of {_b}%" contains "age=7":
+            return true
+        return false
+    if {_bt} is beetroots or nether wart or sweet berry bush:
+        if "%block data of {_b}%" contains "age=3":
+            return true
+        return false
+    if {_bt} is cocoa:
+        if "%block data of {_b}%" contains "age=2":
+            return true
+        return false
+    return false
+
+# Rơi thêm khoáng sản / nông sản (kiểu May Mắn / Fortune) khi dùng công cụ nâng cấp
+on break with priority monitor:
+    if event is cancelled:
+        stop
+    if player's gamemode is not survival:
+        stop
+    if upgItemCategory(player's tool) is not "tool":
+        stop
+    set {_tlv} to upgGetLevel(player's tool)
+    if {_tlv} <= 0:
+        stop
+    if level of silk touch of player's tool > 0:
+        stop
+    set {_loc} to location of event-block
+    if {em::placed::%{_loc}%} is true:
+        stop
+    if upgIsFortuneBonusBlock(event-block) is false:
+        stop
+    set {_luckPct} to min(100, {_tlv} * {@tool-luck-pct-per-lv})
+    chance of {_luckPct}%:
+        loop drops of event-block using player's tool:
+            drop loop-value at {_loc}
+        send action bar "&2[Rèn May Mắn] &a+Rơi thêm vật phẩm!" to player
+
+# Đồng bộ chỉ số công cụ nâng cấp + Haste
+every 1 second:
+    loop all players:
+        upgSyncToolAttributes(loop-player)
+
 every 4 seconds:
     loop all players:
         set {_t} to loop-player's tool
         if upgItemCategory({_t}) is "tool":
             set {_tlv} to upgGetLevel({_t})
-            if {_tlv} >= 400:
+            if {_tlv} >= 800:
+                apply haste 3 to loop-player for 5 seconds
+            else if {_tlv} >= 400:
                 apply haste 2 to loop-player for 5 seconds
             else if {_tlv} >= 100:
                 apply haste 1 to loop-player for 5 seconds
+
+on join:
+    wait 5 ticks
+    if player is online:
+        upgSyncToolAttributes(player)
+
+on quit:
+    upgClearToolAttributes(player)
+
+on unload:
+    loop all players:
+        upgClearToolAttributes(loop-player)
 
 function openUpgradeGUI(p: player):
     set {_gui} to chest inventory with 3 rows named "{@ren-title}"
@@ -189,7 +305,7 @@ function openUpgradeGUI(p: player):
         set {_amt} to upgMaterialCost({_next})
         set {_money} to upgMoneyCost({_next})
         set slot 4 of {_gui} to {_it}
-        set slot 11 of {_gui} to 1 of anvil named "&a&lNâng Cấp +1" with lore "&7Hiện tại: &e+%{_cur}% &7→ &a+%{_next}%", "&7Cần: &f%{_amt}%x %upgMaterialName({_mat})% &7+ &e%emFormatMoney({_money})%$", "&8Mốc: Sắt(1-100) | Vàng(101-250) | KC(251-500)" and "&8Netherite(501-800) | Sao Nether(801-999)"
+        set slot 11 of {_gui} to 1 of anvil named "&a&lNâng Cấp +1" with lore "&7Hiện tại: &e+%{_cur}% &7→ &a+%{_next}%", "&7Cần: &f%{_amt}%x %upgMaterialName({_mat})% &7+ &e%emFormatMoney({_money})%$", "&7Vũ khí: &c+DMG &8| &7Công cụ: &e+Hiệu suất & &2+May mắn", "&8Mốc: Sắt(1-100) | Vàng(101-250) | KC(251-500)" and "&8Netherite(501-800) | Sao Nether(801-999)"
         set slot 13 of {_gui} to 1 of chipped anvil named "&e&lNâng Nhanh +5" with lore "&7Nâng tối đa 5 cấp liên tiếp nếu đủ đồ & tiền"
         set slot 15 of {_gui} to 1 of nether star named "&6&lNâng Nhanh +10" with lore "&7Nâng tối đa 10 cấp liên tiếp nếu đủ đồ & tiền"
     set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
