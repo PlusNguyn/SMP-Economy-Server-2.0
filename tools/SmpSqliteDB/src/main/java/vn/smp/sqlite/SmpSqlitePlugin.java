@@ -89,6 +89,15 @@ public final class SmpSqlitePlugin extends JavaPlugin {
             getLogger().warning("EconomyShopGUI not found — shop unlock listener not registered.");
         }
 
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            try {
+                new SmpPlaceholderExpansion(store, getPluginMeta().getVersion()).register();
+                getLogger().info("Registered PlaceholderAPI expansion: %smp_level% / %smp_lv%");
+            } catch (Throwable t) {
+                getLogger().warning("Failed to register PlaceholderAPI expansion: " + t.getMessage());
+            }
+        }
+
         try {
             Skript.registerAddon(this);
             Skript.registerExpression(ExprSqliteGet.class, String.class, ExpressionType.COMBINED,

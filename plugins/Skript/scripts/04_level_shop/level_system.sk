@@ -179,6 +179,17 @@ on experience increase with priority monitor:
     if {_xpAmt} > 0:
         lvAddXp(player, {_xpAmt} * {@vanilla-xp-rate})
 
+# Cộng điểm LV cho phần XP bị Mending hút để sửa đồ (công thức vanilla: 1 XP sửa 2 độ bền)
+on item mend with priority monitor:
+    if event is cancelled:
+        stop
+    if {lv::suppress::%uuid of player%} is true:
+        stop
+    set {_repaired} to mending repair amount
+    set {_xpUsed} to floor({_repaired} / 2)
+    if {_xpUsed} > 0:
+        lvAddXp(player, {_xpUsed} * {@vanilla-xp-rate})
+
 # Cộng trực tiếp điểm LV khi giết quái (kể cả khi mặc Mending hoặc cầu XP rơi xa)
 on death with priority monitor:
     if victim is a player:

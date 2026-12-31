@@ -165,16 +165,17 @@ public final class EconomyShopListener implements Listener {
         }
         Transaction.Mode mode = type.getTransactionMode();
 
-        // Ghi nhận item đã từng kiếm được khi BÁN trong EconomyShopGUI
+        // Ghi nhận item đã từng kiếm được khi BÁN trong EconomyShopGUI (bỏ qua đồ từ /bian)
         if (mode == Transaction.Mode.SELL) {
-            if (event.getItemStack() != null && !event.getItemStack().getType().isAir()) {
-                discoveryListener.markDiscovered(uuid, event.getItemStack().getType());
+            ItemStack sold = event.getItemStack();
+            if (sold != null && !sold.getType().isAir() && !DiscoveryListener.isFromBian(sold)) {
+                discoveryListener.markDiscovered(uuid, sold.getType());
             }
             Map<ShopItem, Integer> items = event.getItems();
             if (items != null) {
                 for (ShopItem si : items.keySet()) {
                     ItemStack it = si.getItemToGive();
-                    if (it != null && !it.getType().isAir()) {
+                    if (it != null && !it.getType().isAir() && !DiscoveryListener.isFromBian(it)) {
                         discoveryListener.markDiscovered(uuid, it.getType());
                     }
                 }

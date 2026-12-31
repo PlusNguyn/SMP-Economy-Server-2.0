@@ -70,15 +70,15 @@ function mysteryEnsureSeason():
     emRawBroadcast("{@mystery-prefix} &dMùa #%{season::id}% &8◆ &6%vqCharmName({_slots::11})% &7và &6%vqCharmName({_slots::15})% &7đang bán tại &e/bian&7.")
 
 function mysteryLimit(key: text) :: number:
-    if {_key} is "rockets":
+    if {_key} is "rockets" or "lanterns":
         return 3
-    if {_key} is "apples":
+    if {_key} is "apples" or "totem" or "shells" or "diamond" or "sponge" or "echo":
         return 2
-    if {_key} is "xp" or "mace" or "elytra" or "trident":
+    if {_key} is "xp" or "mace" or "elytra" or "trident" or "apple" or "ingot" or "beacon" or "conduit" or "star":
         return 1
     if {mystery::goods::%{_key}%} is not set:
         return 1
-    return 0
+    return 1
 
 on load:
     delete {mystery::goods::*}
@@ -137,7 +137,7 @@ function mysteryRender(p: player, gui: inventory):
         set slot loop-value of {_gui} to {_violet}
     loop 3, 5, 20, 24, 38 and 42:
         set slot loop-value of {_gui} to {_glint}
-    set slot 4 of {_gui} to 1 of ender chest named "&d&l✦  Phiên chợ mùa #%{season::id}%  ✦" with lore "&7Hai vật phẩm đặc biệt và một trang bị hiếm.", "&7Mỗi người mua mỗi món ở hàng trên một lần." and "&dHàng và hạn mức đổi vào đầu mùa sau."
+    set slot 4 of {_gui} to 1 of ender chest named "&d&l✦  Phiên chợ mùa #%{season::id}%  ✦" with lore "&7Hai vật phẩm đặc biệt và một trang bị hiếm.", "&7Tất cả vật phẩm đều giới hạn lượt mua theo mùa.", "&8(Đồ mua tại đây không tính mở khóa /shop)" and "&dHàng và hạn mức đổi vào đầu mùa sau."
     set slot 22 of {_gui} to 1 of amethyst cluster named "&d&l✧  Quầy tiếp tế  ✧" with lore "&7Giá niêm yết cho cả gói." and "&7Rê chuột lên món để xem số lượt còn lại."
     loop {mystery::slots::*}:
         set {_slot} to loop-index parsed as integer
@@ -226,6 +226,8 @@ on inventory click:
             send "{@mystery-prefix} &cBạn đã mua hết lượt của món này trong mùa."
             stop
     set {_it} to mysteryItem({_key})
+    set persistent data tag "survival_events:from_bian" of {_it} to "1"
+    add "&8(Không tính mở khóa /shop)" to lore of {_it}
     if player's inventory cannot hold {_it}:
         send "{@mystery-prefix} &cTúi đồ không đủ chỗ cho gói này."
         stop

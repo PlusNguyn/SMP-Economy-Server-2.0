@@ -3,7 +3,7 @@ version: 1.1.0
 main: vn.smp.sqlite.SmpSqlitePlugin
 api-version: '1.21'
 depend: [Skript]
-softdepend: [EconomyShopGUI]
+softdepend: [EconomyShopGUI, PlaceholderAPI]
 description: SQLite variable storage, discovery tracker, and EconomyShopGUI unlock bridge for SMP
 commands:
   smpdb:

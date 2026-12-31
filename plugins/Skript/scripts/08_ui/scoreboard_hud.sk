@@ -3,8 +3,8 @@
 # Theo mẫu HUD mới (NGUYEN STUDIO):
 # - BossBar trên cùng: Mùa #X (Tên Mùa Giải) | 4 Mùa • Ngày x/8 | ★ Sự kiện
 #   (màu thanh đổi theo mùa: Xuân xanh lá, Hạ vàng, Thu đỏ, Đông trắng)
-# - Sidebar: CÁ NHÂN (Cấp độ, Điểm tiềm năng, Tài sản, Bùa hộ mệnh)
-#   + TIẾN ĐỘ (Mốc mùa giải, Nhiệm vụ ngày)
+# - Sidebar: CÁ NHÂN (Cấp độ, Tài sản, Giờ chơi)
+#   + TIẾN ĐỘ (Mốc mùa giải, Nhiệm vụ ngày, Giờ world)
 # - Chế độ thu gọn (/sb mode) hiển thị 4 dòng cho lúc farm/đánh boss
 # - Nhiệm vụ hằng ngày (reset theo {em::day}):
 #     • Đào 20 quặng tự nhiên (không Silk Touch)
@@ -126,10 +126,21 @@ function sbWorldTimeLine() :: text:
     set {_t} to time in {_w}
     set {_phase} to emPhaseFromTime({_t})
     if {_phase} is "NIGHT":
-        return "&9☽ %{_t}% &7(Đêm)"
+        return "&9%{_t}% &7(Đêm)"
     if {_phase} is "DUSK":
-        return "&6☀ %{_t}% &7(Chiều)"
-    return "&e☀ %{_t}% &7(Ngày)"
+        return "&6%{_t}% &7(Chiều)"
+    return "&e%{_t}% &7(Ngày)"
+
+function sbPlaytimeText(p: player) :: text:
+    set {_tp} to time played of {_p}
+    if {_tp} is not set:
+        return "0h 00p"
+    set {_mins} to floor(max(0, minutes of {_tp}))
+    set {_hrs} to floor({_mins} / 60)
+    set {_remMins} to mod({_mins}, 60)
+    if {_remMins} < 10:
+        return "%{_hrs}%h 0%{_remMins}%p"
+    return "%{_hrs}%h %{_remMins}%p"
 
 function sbEventPlainName() :: text:
     if {em::active} is "NEW_MOON":
@@ -312,12 +323,7 @@ function sbUpdate(p: player):
     set {_xp} to lvGetXp({_p})
     set {_need} to lvNeedXp({_lv})
     set {_pct} to round(min(100, ({_xp} / max(1, {_need})) * 100))
-    set {_pts} to lvGetPoints({_p})
-
-    set {_charm} to charmActiveId({_p})
-    set {_charmTxt} to "&7Trống"
-    if {_charm} is not "":
-        set {_charmTxt} to "&d%charmName({_charm})%"
+    set {_playtime} to sbPlaytimeText({_p})
 
     set {_mine} to {sb::dq-mine::%{_uuid}%} ? 0
     set {_kill} to {sb::dq-kill::%{_uuid}%} ? 0
@@ -344,7 +350,7 @@ function sbUpdate(p: player):
         sbSetLine({_p}, 1, 7, "&f   Thu gọn (/sb mode)")
         sbSetLine({_p}, 2, 7, " ")
         sbSetLine({_p}, 3, 7, "&6▎ &fCấp: &e%{_lv}% &f(&e%{_pct}%%%&f) &7| &fVí: &e%{_bal}%$")
-        sbSetLine({_p}, 4, 7, "&d▎ &fBùa: %{_charmTxt}%")
+        sbSetLine({_p}, 4, 7, "&a▎ &fGiờ chơi: &e%{_playtime}%")
         sbSetLine({_p}, 5, 7, "&b▎ &fNV: %{_dqLine}%")
         sbSetLine({_p}, 6, 7, "&e▎ &fGiờ: %sbWorldTimeLine()%")
         sbSetLine({_p}, 7, 7, "  ")
@@ -352,16 +358,15 @@ function sbUpdate(p: player):
 
     # CHẾ ĐỘ ĐẦY ĐỦ (Sạch, phân cấp rõ ràng, không trùng BossBar)
     sbEnsureBoard({_p}, "full", false)
-    sbSetLine({_p}, 1, 10, "&6CÁ NHÂN")
-    sbSetLine({_p}, 2, 10, "&6▎ &fCấp độ: &e%{_lv}% &f(&e%{_pct}%%%&f)")
-    sbSetLine({_p}, 3, 10, "&6▎ &fĐiểm kỹ năng: &a+%{_pts}%")
-    sbSetLine({_p}, 4, 10, "&6▎ &fTài sản: &e%{_bal}%$")
-    sbSetLine({_p}, 5, 10, "&6▎ &fBùa hộ mệnh: %{_charmTxt}%")
-    sbSetLine({_p}, 6, 10, "  ")
-    sbSetLine({_p}, 7, 10, "&bTIẾN ĐỘ")
-    sbSetLine({_p}, 8, 10, "&b▎ %sbMilestoneLine({_p})%")
-    sbSetLine({_p}, 9, 10, "&b▎ &fNV Ngày: %{_dqLine}%")
-    sbSetLine({_p}, 10, 10, "&b▎ &fGiờ world: %sbWorldTimeLine()%")
+    sbSetLine({_p}, 1, 9, "&6CÁ NHÂN")
+    sbSetLine({_p}, 2, 9, "&6▎ &fCấp độ: &e%{_lv}% &f(&e%{_pct}%%%&f)")
+    sbSetLine({_p}, 3, 9, "&6▎ &fTài sản: &e%{_bal}%$")
+    sbSetLine({_p}, 4, 9, "&6▎ &fGiờ chơi: &e%{_playtime}%")
+    sbSetLine({_p}, 5, 9, "  ")
+    sbSetLine({_p}, 6, 9, "&bTIẾN ĐỘ")
+    sbSetLine({_p}, 7, 9, "&b▎ %sbMilestoneLine({_p})%")
+    sbSetLine({_p}, 8, 9, "&b▎ &fNV Ngày: %{_dqLine}%")
+    sbSetLine({_p}, 9, 9, "&b▎ &fGiờ world: %sbWorldTimeLine()%")
 
 on break with priority monitor:
     if event is cancelled:
