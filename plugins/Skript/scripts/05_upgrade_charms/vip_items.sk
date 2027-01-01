@@ -23,39 +23,44 @@ function vipBuildToolOrWeapon(id: text) :: item:
     if {_id} is "hunt_blade":
         set {_it} to 1 of netherite sword
         enchant {_it} with sharpness 5
+        enchant {_it} with fire aspect 2
         enchant {_it} with looting 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&c&l⚔ Kiếm Netherite Huyết Nguyệt &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHút Huyết & Săn Đêm", "&7• Tăng &c+20%% sát thương &7lên quái vật", "&7• Hạ quái tự nhiên hồi &c+1 tim &7& nhận &a+100$", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHút Huyết & Săn Đêm", "&7• Tăng &c+35%% sát thương &7lên quái vật", "&7• Hạ quái tự nhiên hồi &c+2 tim &7& nhận &a+200$", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "hunt_blade"
         return {_it}
     if {_id} is "hunter_bow":
         set {_it} to 1 of bow
         enchant {_it} with power 5
+        enchant {_it} with punch 2
         enchant {_it} with flame 1
         enchant {_it} with unbreaking 3
         enchant {_it} with infinity 1
         enchant {_it} with mending 1
         set name of {_it} to "&c&l🏹 Cung Thần Xạ &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lVô Hạn Vĩnh Cửu", "&7• Sở hữu đồng thời &aVô Hạn I &7& &dSửa Chữa I", "&7• Tăng &c+20%% sát thương &7lên quái vật", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lVô Hạn Vĩnh Cửu", "&7• Sở hữu đồng thời &aVô Hạn I &7& &dSửa Chữa I", "&7• Tăng &c+35%% sát thương &7lên quái vật", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "hunter_bow"
         return {_it}
     if {_id} is "war_mace":
         set {_it} to 1 of mace
         enchant {_it} with density 5
+        enchant {_it} with fire aspect 2
         enchant {_it} with unbreaking 3
         enchant {_it} with mending 1
         set name of {_it} to "&5&l🔨 Chùy Cuồng Lôi &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lLôi Phạt Giáng Lâm", "&7• Tăng &c+15%% sát thương &7lên quái vật", "&7• Rơi đập (≥1.5 block) triệu hồi &eSét &7& &c+25%% DMG &8(hồi 8s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lLôi Phạt Giáng Lâm", "&7• Tăng &c+30%% sát thương &7lên quái vật", "&7• Rơi đập (≥1.5 block) triệu hồi &eSét &7& &c+45%% DMG &8(hồi 5s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "war_mace"
         return {_it}
     if {_id} is "rider_spear":
         set {_it} to 1 of netherite spear
         enchant {_it} with sharpness 5
+        enchant {_it} with looting 3
         enchant {_it} with unbreaking 3
         enchant {_it} with mending 1
         set name of {_it} to "&e&l🔱 Giáo Kỵ Sĩ &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXung Kích Chiến Trường", "&7• Tăng &c+20%% sát thương &7lên quái (&c+35%% &7khi cưỡi thú)", "&7• Đâm trúng địch ban &bTốc Độ I (3s) &8(hồi 6s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXung Kích Chiến Trường", "&7• Tăng &c+35%% sát thương &7lên quái (&c+55%% &7khi cưỡi thú)", "&7• Đâm trúng địch ban &bTốc Độ II (4s) &7& &cSức Mạnh I (3s) &8(hồi 5s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "rider_spear"
         return {_it}
 
@@ -63,17 +68,21 @@ function vipBuildToolOrWeapon(id: text) :: item:
     if {_id} is "mine_3x3":
         set {_it} to 1 of netherite pickaxe
         enchant {_it} with efficiency 5
+        enchant {_it} with fortune 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&b&l⛏ Cúp Netherite Địa Tâm &6[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào 3x3", "&7• Đào vùng &a3x3 &7theo hướng nhìn khi đứng thẳng", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào 3x3", "&7• Đào vùng &a3x3 &7theo hướng nhìn khi đứng thẳng", "&7• Cầm trên tay nhận &eĐào Nhanh II &7(giữ &fShift &7= 1x1)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "mine_3x3"
         return {_it}
     if {_id} is "tunnel_pick":
         set {_it} to 1 of netherite pickaxe
         enchant {_it} with efficiency 5
+        enchant {_it} with fortune 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&6&l⛏ Cúp Mũi Khoan Hầm &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào Hầm 2x1x5", "&7• Đào thẳng &a1 rộng × 2 cao × 5 sâu &7theo hướng nhìn", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lĐào Hầm 2x1x7", "&7• Đào thẳng &a1 rộng × 2 cao × 7 sâu &7theo hướng nhìn", "&7• Cầm trên tay nhận &eĐào Nhanh II &7(giữ &fShift &7= 1x1)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "tunnel_pick"
         return {_it}
     if {_id} is "farm_scythe":
@@ -81,24 +90,27 @@ function vipBuildToolOrWeapon(id: text) :: item:
         enchant {_it} with efficiency 5
         enchant {_it} with fortune 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&a&l🌾 Cuốc Ruộng Thần Nông &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThu Hoạch 3x3", "&7• Thu hoạch nông sản chín vùng &a3x3 &7(giữ &fShift &7= 1x1)", "&7• Tự động trồng lại cây sau khi thu hoạch", "&7• Thưởng thêm &a+15–35$ &7mỗi cây chín", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThu Hoạch 3x3", "&7• Thu hoạch nông sản chín vùng &a3x3 &7(giữ &fShift &7= 1x1)", "&7• Tự động trồng lại cây & ban &bTốc Độ I &7khi cầm", "&7• Thưởng thêm &a+35–75$ &7mỗi cây chín", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "farm_scythe"
         return {_it}
     if {_id} is "builder_axe":
         set {_it} to 1 of netherite axe
         enchant {_it} with efficiency 5
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&e&l🪓 Rìu Đại Kiến Trúc Sư &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lChặt Cây Hàng Loạt", "&7• Chặt 1 khúc gỗ tự nhiên đốn tối đa &a24 block &7cây nối liền", "&7• Chỉ kích hoạt khi có lá cây gần đó (giữ &fShift &7= 1 block)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lChặt Cây Hàng Loạt", "&7• Chặt 1 khúc gỗ tự nhiên đốn tối đa &a48 block &7cây nối liền", "&7• Cầm trên tay nhận &eĐào Nhanh II &7(giữ &fShift &7= 1 block)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "builder_axe"
         return {_it}
     if {_id} is "ranch_shovel":
         set {_it} to 1 of netherite shovel
         enchant {_it} with efficiency 5
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&6&l⛏ Xẻng Netherite Địa Chủ &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXúc Đất 3x3", "&7• Xúc đất, cát, sỏi, tuyết vùng &a3x3 &7theo hướng nhìn", "&7• Giữ &fShift &7để đào &e1x1 &7tinh chỉnh", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lXúc Đất 3x3", "&7• Xúc đất, cát, sỏi, tuyết vùng &a3x3 &7theo hướng nhìn", "&7• Cầm trên tay nhận &eĐào Nhanh II &7(giữ &fShift &7= 1x1)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "ranch_shovel"
         return {_it}
     if {_id} is "fish_rod":
@@ -106,8 +118,9 @@ function vipBuildToolOrWeapon(id: text) :: item:
         enchant {_it} with luck of the sea 3
         enchant {_it} with lure 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&3&l🎣 Cần Câu Hải Vương &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lPhúc Lộc Hải Vương", "&7• &aTự động kéo cần &7ngay khi cá cắn câu", "&7• Tăng &b+25%% cơ hội &7câu Đột Biến / Khổng Lồ / Thủy Quái", "&7• Tăng &a+20%% cân nặng &7cá quý & nhận &a+300$&7/cá", "" and "&8(Cho phép ép thêm Sửa Chữa trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lPhúc Lộc Hải Vương", "&7• &aTự động kéo cần &7ngay khi cá cắn câu", "&7• Tăng &b+40%% cơ hội &7câu Đột Biến / Khổng Lồ / Thủy Quái", "&7• Tăng &a+35%% cân nặng &7cá quý & nhận &a+500$&7/cá", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "fish_rod"
         return {_it}
 
@@ -116,34 +129,42 @@ function vipBuildToolOrWeapon(id: text) :: item:
         set {_it} to 1 of netherite boots
         enchant {_it} with protection 4
         enchant {_it} with feather falling 4
+        enchant {_it} with soul speed 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&b&l🥾 Giày Netherite Lữ Khách &e[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lBước Chân Thần Tốc", "&7• Mang vào nhận &bTốc Độ II &7& &aNhảy Cao I", "&7• Giảm &a50%% sát thương rơi &7(Fall Damage)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lBước Chân Thần Tốc", "&7• Mang vào nhận &bTốc Độ III &7& &aNhảy Cao II", "&7• Giảm &a75%% sát thương rơi &7(Fall Damage)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "explore_boots"
         return {_it}
     if {_id} is "battle_chest":
         set {_it} to 1 of netherite chestplate
         enchant {_it} with protection 4
+        enchant {_it} with thorns 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&4&l🛡 Giáp Ngực Chiến Thần &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thể Chiến Thần", "&7• Mặc vào nhận &bKháng Cự I &7liên tục", "&7• Khi trúng đòn có &c25%% &7bật &cSức Mạnh I (4s) &7& &bTốc Độ I", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thể Chiến Thần", "&7• Mặc vào nhận &bKháng Cự II &7liên tục", "&7• Khi trúng đòn có &c35%% &7bật &cSức Mạnh II (5s) &7& &bTốc Độ II (4s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "battle_chest"
         return {_it}
     if {_id} is "merchant_crown":
         set {_it} to 1 of netherite helmet
         enchant {_it} with protection 4
         enchant {_it} with respiration 3
+        enchant {_it} with aqua affinity 1
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&6&l👑 Mũ Netherite Chiêu Tài &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHào Quang Chiêu Tài", "&7• Đội trên đầu tăng &a+15%% giá bán cá &7/cauca", "&7• Ban &aMay Mắn I &7liên tục khi đội", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHào Quang Chiêu Tài", "&7• Đội trên đầu tăng &a+25%% giá bán cá &7/cauca", "&7• Ban &aMay Mắn II &7liên tục khi đội", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "merchant_crown"
         return {_it}
     if {_id} is "alchemy_leggings":
         set {_it} to 1 of netherite leggings
         enchant {_it} with protection 4
+        enchant {_it} with swift sneak 3
         enchant {_it} with unbreaking 3
+        enchant {_it} with mending 1
         set name of {_it} to "&5&l👖 Quần Pháp Sư Cổ Ngữ &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lTrí Tuệ Giả Kim", "&7• Mặc vào nhận &dHồi Phục I &7& &6Kháng Lửa I &7liên tục", "&7• Tăng &b+35%% XP kinh nghiệm &7từ mọi nguồn", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lTrí Tuệ Giả Kim", "&7• Mặc vào nhận &dHồi Phục II &7& &6Kháng Lửa I &7liên tục", "&7• Tăng &b+55%% XP kinh nghiệm &7từ mọi nguồn", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "alchemy_leggings"
         return {_it}
     if {_id} is "winter_elytra":
@@ -151,7 +172,7 @@ function vipBuildToolOrWeapon(id: text) :: item:
         enchant {_it} with unbreaking 3
         enchant {_it} with mending 1
         set name of {_it} to "&b&l🪽 Cánh Cứng Bắc Cực &e[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thân Băng Giá", "&7• Mặc vào &amiễn nhiễm lạnh & rét cóng mùa Đông", "&7• Cộng thêm &b+8 Giáp &7(4 thanh) & &b+2 Độ cứng", "&7• Hưởng &aKháng Cự I &7khi trời mùa Đông", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lHộ Thân Băng Giá", "&7• Mặc vào &amiễn nhiễm lạnh & rét cóng mùa Đông", "&7• Cộng thêm &b+12 Giáp &7(6 thanh) & &b+4 Độ cứng", "&7• Hưởng &aKháng Cự I &7liên tục khi mặc", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "winter_elytra"
         return {_it}
     if {_id} is "fortress_shield":
@@ -159,7 +180,7 @@ function vipBuildToolOrWeapon(id: text) :: item:
         enchant {_it} with unbreaking 3
         enchant {_it} with mending 1
         set name of {_it} to "&7&l🛡 Khiên Pháo Đài &b[VIP]"
-        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThành Trì Kiên Cố", "&7• Cầm tay chính / tay phụ nhận &bKháng Cự I", "&7• Giảm &a20%% sát thương &7nhận vào (trừ rơi / đói / gai)", "&7• Bị quái đánh có &e30%% &7đẩy lùi kẻ tấn công &8(hồi 5s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
+        set lore of {_it} to "&b✦ Kỹ Năng: &e&lThành Trì Kiên Cố", "&7• Cầm tay chính / tay phụ nhận &bKháng Cự II", "&7• Giảm &a30%% sát thương &7nhận vào (trừ rơi / đói / gai)", "&7• Bị quái đánh có &e45%% &7đẩy lùi kẻ tấn công &8(hồi 3.5s)", "" and "&8(Cho phép ép thêm Enchant trên Đe / nâng cấp /ren)"
         set persistent data tag "survival_events:vip_item" of {_it} to "fortress_shield"
         return {_it}
     return air

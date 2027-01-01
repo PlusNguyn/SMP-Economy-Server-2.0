@@ -1,12 +1,12 @@
 # ============================================================
 # KỸ NĂNG 6 TRANG BỊ [VIP] (05_upgrade_charms/vip_armor.sk)
 # Copy từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
-# - explore_boots    (Giày Lữ Khách: Speed II, Jump Boost I, -50% fall damage)
-# - battle_chest     (Giáp Chiến Thần: Resistance I, 25% bật Strength I + Speed I cd 10s)
-# - merchant_crown   (Mũ Chiêu Tài: Luck I; +15% giá bán cá chạy trong event_fishing.sk)
-# - alchemy_leggings (Quần Pháp Sư: Regen I, Fire Res I, +35% XP)
-# - winter_elytra    (Cánh Bắc Cực: +8 Armor, +2 Toughness, miễn lạnh Đông + Res I)
-# - fortress_shield  (Khiên Pháo Đài: Res I khi cầm, -20% DMG, 30% đẩy lùi quái cd 5s)
+# - explore_boots    (Giày Lữ Khách: Speed III, Jump Boost II, -75% fall damage)
+# - battle_chest     (Giáp Chiến Thần: Resistance II, 35% bật Strength II + Speed II cd 7s)
+# - merchant_crown   (Mũ Chiêu Tài: Luck II; +25% giá bán cá chạy trong event_fishing.sk)
+# - alchemy_leggings (Quần Pháp Sư: Regen II, Fire Res I, +55% XP)
+# - winter_elytra    (Cánh Bắc Cực: +12 Armor, +4 Toughness, miễn lạnh Đông + Res I)
+# - fortress_shield  (Khiên Pháo Đài: Res II khi cầm, -30% DMG, 45% đẩy lùi quái cd 3.5s)
 # ============================================================
 
 function vipSyncWinterElytra(p: player):
@@ -19,9 +19,9 @@ function vipSyncWinterElytra(p: player):
         if {vip::winter-elytra-on::%{_uuid}%} is not true:
             set {vip::winter-elytra-on::%{_uuid}%} to true
             execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier remove survival_events:winter_elytra_armor"
-            execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier add survival_events:winter_elytra_armor 8 add_value"
+            execute console command "minecraft:attribute %{_uuid}% minecraft:armor modifier add survival_events:winter_elytra_armor 12 add_value"
             execute console command "minecraft:attribute %{_uuid}% minecraft:armor_toughness modifier remove survival_events:winter_elytra_toughness"
-            execute console command "minecraft:attribute %{_uuid}% minecraft:armor_toughness modifier add survival_events:winter_elytra_toughness 2 add_value"
+            execute console command "minecraft:attribute %{_uuid}% minecraft:armor_toughness modifier add survival_events:winter_elytra_toughness 4 add_value"
     else:
         if {vip::winter-elytra-on::%{_uuid}%} is true:
             delete {vip::winter-elytra-on::%{_uuid}%}
@@ -33,19 +33,21 @@ every 2 seconds:
         set {_vp} to loop-player
         if gamemode of {_vp} is survival:
             if text data tag "survival_events:vip_item" of boots of {_vp} is "explore_boots":
-                apply ambient potion effect of speed of tier 2 for 4 seconds to {_vp}
-                apply ambient potion effect of jump boost of tier 1 for 4 seconds to {_vp}
+                apply ambient potion effect of speed of tier 3 for 4 seconds to {_vp}
+                apply ambient potion effect of jump boost of tier 2 for 4 seconds to {_vp}
             if text data tag "survival_events:vip_item" of chestplate of {_vp} is "battle_chest":
+                apply ambient potion effect of resistance of tier 2 for 4 seconds to {_vp}
+            if text data tag "survival_events:vip_item" of chestplate of {_vp} is "winter_elytra":
                 apply ambient potion effect of resistance of tier 1 for 4 seconds to {_vp}
             if text data tag "survival_events:vip_item" of leggings of {_vp} is "alchemy_leggings":
-                apply ambient potion effect of regeneration of tier 1 for 4 seconds to {_vp}
+                apply ambient potion effect of regeneration of tier 2 for 4 seconds to {_vp}
                 apply ambient potion effect of fire resistance of tier 1 for 4 seconds to {_vp}
             if text data tag "survival_events:vip_item" of helmet of {_vp} is "merchant_crown":
-                apply ambient potion effect of luck of tier 1 for 4 seconds to {_vp}
+                apply ambient potion effect of luck of tier 2 for 4 seconds to {_vp}
             if text data tag "survival_events:vip_item" of {_vp}'s tool is "fortress_shield":
-                apply ambient potion effect of resistance of tier 1 for 4 seconds to {_vp}
+                apply ambient potion effect of resistance of tier 2 for 4 seconds to {_vp}
             else if text data tag "survival_events:vip_item" of {_vp}'s off hand tool is "fortress_shield":
-                apply ambient potion effect of resistance of tier 1 for 4 seconds to {_vp}
+                apply ambient potion effect of resistance of tier 2 for 4 seconds to {_vp}
         vipSyncWinterElytra({_vp})
 
 on damage with priority high:
@@ -57,7 +59,7 @@ on damage with priority high:
         stop
     if damage cause is fall:
         if text data tag "survival_events:vip_item" of boots of victim is "explore_boots":
-            set damage to damage * 0.5
+            set damage to damage * 0.25
         stop
     if damage cause is not starvation:
         if damage cause is not suffocation:
@@ -65,9 +67,9 @@ on damage with priority high:
                 if damage cause is not thorns:
                     if damage cause is not kill:
                         if text data tag "survival_events:vip_item" of victim's tool is "fortress_shield":
-                            set damage to damage * 0.8
+                            set damage to damage * 0.70
                         else if text data tag "survival_events:vip_item" of victim's off hand tool is "fortress_shield":
-                            set damage to damage * 0.8
+                            set damage to damage * 0.70
 
 on damage with priority monitor:
     if event is cancelled:
@@ -84,13 +86,13 @@ on damage with priority monitor:
     if text data tag "survival_events:vip_item" of chestplate of victim is "battle_chest":
         set {_canChest} to true
         if {vip::chest-cd::%{_uuid}%} is set:
-            if difference between now and {vip::chest-cd::%{_uuid}%} < 10 seconds:
+            if difference between now and {vip::chest-cd::%{_uuid}%} < 7 seconds:
                 set {_canChest} to false
         if {_canChest} is true:
-            chance of 25%:
+            chance of 35%:
                 set {vip::chest-cd::%{_uuid}%} to now
-                apply ambient potion effect of strength of tier 1 for 4 seconds to victim
-                apply ambient potion effect of speed of tier 1 for 3 seconds to victim
+                apply ambient potion effect of strength of tier 2 for 5 seconds to victim
+                apply ambient potion effect of speed of tier 2 for 4 seconds to victim
                 play sound "item.shield.block" with volume 0.7 and pitch 1.3 to victim
     if attacker is a monster:
         set {_hasShield} to false
@@ -101,14 +103,14 @@ on damage with priority monitor:
         if {_hasShield} is true:
             set {_canShield} to true
             if {vip::shield-cd::%{_uuid}%} is set:
-                if difference between now and {vip::shield-cd::%{_uuid}%} < 5 seconds:
+                if difference between now and {vip::shield-cd::%{_uuid}%} < 3.5 seconds:
                     set {_canShield} to false
             if {_canShield} is true:
-                chance of 30%:
+                chance of 45%:
                     set {vip::shield-cd::%{_uuid}%} to now
                     set {_dir} to vector between location of victim and location of attacker
-                    push attacker {_dir} at speed 0.55
-                    push attacker upwards at speed 0.22
+                    push attacker {_dir} at speed 0.85
+                    push attacker upwards at speed 0.28
                     play sound "item.shield.block" with volume 0.8 and pitch 0.9 to victim
 
 on experience increase with priority high:
@@ -119,7 +121,7 @@ on experience increase with priority high:
     set {_xpAmt} to ({_xpTxt} parsed as number) ? 0
     if {_xpAmt} <= 0:
         stop
-    set {_bonus} to round({_xpAmt} * 0.35)
+    set {_bonus} to round({_xpAmt} * 0.55)
     if {_bonus} > 0:
         add {_bonus} to the experience
 

@@ -1,18 +1,25 @@
 # ============================================================
 # RÈN & TINH LUYỆN GỘP CHUNG (+999) (05_upgrade_charms/upgrade_forge.sk)
-# - Lệnh: /ren (/tinhluyen, /nangcap)
+# - Lệnh: /ren (/nangcap) [chuyen]
 # - Nâng cấp vũ khí / giáp / công cụ bằng Sắt, Vàng, KC, Netherite, Sao Nether
 # - Cấp tối đa: +999
+# - Chuyển điểm rèn +999 từ vũ khí cũ sang vũ khí mới
 # ============================================================
 
 options:
     ren-prefix: &6[Rèn & Tinh Luyện]&r
     ren-title: &6&l✦ RÈN & TINH LUYỆN (+999) ✦
+    xfer-title: &6&l✦ CHUYỂN ĐIỂM RÈN (+999) ✦
     max-upgrade: 999
-    weapon-dmg-hp-per-lv: 0.15
-    tool-speed-pct-per-lv: 0.15
-    tool-luck-pct-per-lv: 0.10
-    tool-luck-attr-per-lv: 0.005
+    transfer-cost: 0
+    weapon-dmg-hp-per-lv: 0.02
+    armor-red-pct-per-lv: 0.01
+    armor-piece-red-cap: 10
+    armor-total-red-cap: 0.40
+    tool-speed-pct-per-lv: 0.08
+    tool-luck-pct-per-lv: 0.05
+    tool-luck-cap-pct: 50
+    tool-luck-attr-per-lv: 0.003
 
 function upgItemCategory(it: item) :: text:
     if {_it} is not set:
@@ -20,12 +27,23 @@ function upgItemCategory(it: item) :: text:
     if {_it} is air:
         return ""
     set {_t} to "%type of {_it}%" in lower case
-    if {_t} contains "sword" or "axe" or "bow" or "crossbow" or "trident" or "mace" or "spear":
-        return "weapon"
-    if {_t} contains "helmet" or "chestplate" or "leggings" or "boots":
-        return "armor"
+    # Kiểm tra công cụ trước để tránh "pickaxe" bị khớp nhầm với "axe"
     if {_t} contains "pickaxe" or "shovel" or "hoe":
         return "tool"
+    if {_t} contains "helmet" or "chestplate" or "leggings" or "boots":
+        if {_t} contains "horse armor":
+            return ""
+        return "armor"
+    if {_t} contains "sword" or "crossbow" or "trident" or "mace" or "spear":
+        return "weapon"
+    if {_t} is "bow" or "minecraft:bow":
+        return "weapon"
+    if {_t} contains " bow":
+        return "weapon"
+    if {_t} contains "axe":
+        if {_t} contains "waxed" or "pickaxe":
+            return ""
+        return "weapon"
     return ""
 
 function upgGetLevel(it: item) :: number:
@@ -83,36 +101,112 @@ function upgMaterialItem(mat: text, amt: number) :: item:
 
 function upgMaterialCost(nextLv: number) :: number:
     if {_nextLv} <= 100:
-        return 1 + floor(({_nextLv} - 1) / 25)
+        # 1 → 7 Thỏi Sắt/cấp (tổng 385)
+        return 1 + floor(({_nextLv} - 1) / 15)
     if {_nextLv} <= 250:
-        return 1 + floor(({_nextLv} - 101) / 40)
+        # 2 → 7 Thỏi Vàng/cấp (tổng 675)
+        return 2 + floor(({_nextLv} - 101) / 25)
     if {_nextLv} <= 500:
-        return 1 + floor(({_nextLv} - 251) / 60)
+        # 2 → 10 Kim Cương/cấp (tổng 1.420)
+        return 2 + floor(({_nextLv} - 251) / 30)
     if {_nextLv} <= 800:
-        return 1 + floor(({_nextLv} - 501) / 100)
-    return 1 + floor(({_nextLv} - 801) / 100)
+        # 2 → 7 Thỏi Netherite/cấp (tổng 1.350)
+        return 2 + floor(({_nextLv} - 501) / 50)
+    # 2 → 7 Sao Nether/cấp (tổng 868)
+    return 2 + floor(({_nextLv} - 801) / 35)
 
 function upgMoneyCost(nextLv: number) :: number:
-    return ecoApplyPriceMult(round(250 + ({_nextLv} * 45) + ({_nextLv} * {_nextLv} * 0.45)))
+    # Càng về sau càng đắt rõ rệt: ~893K (1-100) | ~8.25M (101-250) | ~66.6M (251-500) | ~278M (501-800) | ~429.8M (801-999)
+    if {_nextLv} <= 100:
+        set {_base} to 500 + ({_nextLv} * 100) + ({_nextLv} * {_nextLv} * 1.0)
+    else if {_nextLv} <= 250:
+        set {_d} to {_nextLv} - 100
+        set {_base} to 21000 + ({_d} * 250) + ({_d} * {_d} * 2.0)
+    else if {_nextLv} <= 500:
+        set {_d} to {_nextLv} - 250
+        set {_base} to 105000 + ({_d} * 700) + ({_d} * {_d} * 3.5)
+    else if {_nextLv} <= 800:
+        set {_d} to {_nextLv} - 500
+        set {_base} to 505000 + ({_d} * 1600) + ({_d} * {_d} * 6.0)
+    else:
+        set {_d} to {_nextLv} - 800
+        set {_base} to 1550000 + ({_d} * 4500) + ({_d} * {_d} * 12.0)
+    return ecoApplyPriceMult(round({_base}))
+
+function upgBuildBonusLine(lv: number, cat: text) :: text:
+    if {_cat} is "weapon":
+        set {_dmgAdd} to round({_lv} * {@weapon-dmg-hp-per-lv} * 100) / 100
+        return "&c• Sát thương bonus: &f+%{_dmgAdd}% DMG"
+    else if {_cat} is "armor":
+        set {_redPct} to round(min({@armor-piece-red-cap}, {_lv} * {@armor-red-pct-per-lv}) * 100) / 100
+        return "&b• Giảm sát thương: &f-%{_redPct}%%%/mảnh"
+    set {_spdPct} to round({_lv} * {@tool-speed-pct-per-lv})
+    set {_luckPct} to min({@tool-luck-cap-pct}, round({_lv} * {@tool-luck-pct-per-lv}))
+    return "&e• Hiệu suất: &f+%{_spdPct}%%% &8| &2May mắn: &f+%{_luckPct}%%%"
+
+function upgIsUpgradeLoreLine(line: text) :: boolean:
+    set {_u} to uncolored {_line}
+    if {_u} is not set:
+        return false
+    if {_u} starts with "✦ Cấp nâng cấp:":
+        return true
+    if {_u} starts with "• Sát thương bonus:":
+        return true
+    if {_u} starts with "• Giảm sát thương:":
+        return true
+    if {_u} starts with "• Hiệu suất:":
+        return true
+    if {_u} is "Dùng /ren để tiếp tục nâng cấp":
+        return true
+    return false
+
+function upgExtractNonUpgradeLore(it: item) :: texts:
+    delete {_keep::*}
+    if lore of {_it} is not set:
+        return {_keep::*}
+    loop lore of {_it}:
+        if upgIsUpgradeLoreLine(loop-value) is false:
+            add loop-value to {_keep::*}
+    return {_keep::*}
+
+function upgRemoveUpgrade(it: item) :: item:
+    set {_res} to {_it}
+    delete data tag "smp:upgrade_lv" of {_res}
+    set {_extra::*} to upgExtractNonUpgradeLore({_res})
+    if size of {_extra::*} > 0:
+        set lore of {_res} to {_extra::*}
+    else:
+        delete lore of {_res}
+    return {_res}
 
 function upgApplyLoreAndMeta(it: item, lv: number, cat: text) :: item:
     set {_res} to {_it}
     set number data tag "smp:upgrade_lv" of {_res} to {_lv}
-    set {_bonusLine} to ""
-    if {_cat} is "weapon":
-        set {_dmgAdd} to round({_lv} * {@weapon-dmg-hp-per-lv} * 10) / 10
-        set {_bonusLine} to "&c• Sát thương bonus: &f+%{_dmgAdd}% DMG"
-    else if {_cat} is "armor":
-        set {_redPct} to round(min(18, {_lv} * 0.018) * 10) / 10
-        set {_bonusLine} to "&b• Giảm sát thương: &f-%{_redPct}%%%/mảnh"
-    else:
-        set {_spdPct} to round({_lv} * {@tool-speed-pct-per-lv})
-        set {_luckPct} to min(100, round({_lv} * {@tool-luck-pct-per-lv}))
-        set {_bonusLine} to "&e• Hiệu suất: &f+%{_spdPct}%%% &8| &2May mắn: &f+%{_luckPct}%%%"
-    set line 1 of lore of {_res} to "&6&l✦ Cấp nâng cấp: &e&l+%{_lv}% &7/ {@max-upgrade}"
-    set line 2 of lore of {_res} to {_bonusLine}
-    set line 3 of lore of {_res} to "&8Dùng /ren để tiếp tục nâng cấp"
+    set {_bonusLine} to upgBuildBonusLine({_lv}, {_cat})
+    set {_extra::*} to upgExtractNonUpgradeLore({_res})
+    delete {_newLore::*}
+    add "&6&l✦ Cấp nâng cấp: &e&l+%{_lv}% &7/ {@max-upgrade}" to {_newLore::*}
+    add {_bonusLine} to {_newLore::*}
+    add "&8Dùng /ren để tiếp tục nâng cấp" to {_newLore::*}
+    loop {_extra::*}:
+        add loop-value to {_newLore::*}
+    set lore of {_res} to {_newLore::*}
     return {_res}
+
+function upgSyncHeldLore(p: player):
+    set {_it} to {_p}'s tool
+    set {_lv} to upgGetLevel({_it})
+    if {_lv} <= 0:
+        stop
+    set {_cat} to upgItemCategory({_it})
+    if {_cat} is "":
+        stop
+    set {_curLine2} to uncolored (line 2 of lore of {_it})
+    if {_curLine2} is not set:
+        set {_curLine2} to ""
+    set {_wantLine2} to uncolored upgBuildBonusLine({_lv}, {_cat})
+    if {_curLine2} is not {_wantLine2}:
+        set {_p}'s tool to upgApplyLoreAndMeta({_it}, {_lv}, {_cat})
 
 function upgTryUpgradeHand(p: player, steps: number):
     set {_it} to {_p}'s tool
@@ -179,8 +273,8 @@ on damage with priority high:
     if victim is a player:
         set {_totalArmorLv} to upgGetLevel(helmet of victim) + upgGetLevel(chestplate of victim) + upgGetLevel(leggings of victim) + upgGetLevel(boots of victim)
         if {_totalArmorLv} > 0:
-            # 4 mảnh +999 = ~3996 → tối đa giảm ~45% sát thương nhận vào
-            set {_red} to min(0.45, {_totalArmorLv} * 0.000112)
+            # 4 mảnh +999 = 3996 → tối đa giảm 40% sát thương nhận vào (-10%/mảnh)
+            set {_red} to min({@armor-total-red-cap}, {_totalArmorLv} * {@armor-red-pct-per-lv} / 100)
             set damage to damage * (1 - {_red})
 
 # Đồng bộ tốc độ đào (block_break_speed) & may mắn (luck) từ công cụ nâng cấp
@@ -191,6 +285,8 @@ function upgSyncToolAttributes(p: player):
     set {_wantLv} to 0
     if upgItemCategory({_p}'s tool) is "tool":
         set {_wantLv} to upgGetLevel({_p}'s tool)
+        if {_wantLv} > 0:
+            upgSyncHeldLore({_p})
     set {_curLv} to {upg::applied-tool-lv::%{_uuid}%} ? 0
     if {_wantLv} is {_curLv}:
         stop
@@ -255,7 +351,7 @@ on break with priority monitor:
         stop
     if upgIsFortuneBonusBlock(event-block) is false:
         stop
-    set {_luckPct} to min(100, {_tlv} * {@tool-luck-pct-per-lv})
+    set {_luckPct} to min({@tool-luck-cap-pct}, {_tlv} * {@tool-luck-pct-per-lv})
     chance of {_luckPct}%:
         loop drops of event-block using player's tool:
             drop loop-value at {_loc}
@@ -273,9 +369,9 @@ every 4 seconds:
             set {_tlv} to upgGetLevel({_t})
             if {_tlv} >= 800:
                 apply haste 3 to loop-player for 5 seconds
-            else if {_tlv} >= 400:
+            else if {_tlv} >= 500:
                 apply haste 2 to loop-player for 5 seconds
-            else if {_tlv} >= 100:
+            else if {_tlv} >= 250:
                 apply haste 1 to loop-player for 5 seconds
 
 on join:
@@ -285,10 +381,164 @@ on join:
 
 on quit:
     upgClearToolAttributes(player)
+    set {_u} to uuid of player
+    delete {upg::xfer-src-slot::%{_u}%}
+    delete {upg::xfer-tgt-slot::%{_u}%}
 
 on unload:
     loop all players:
         upgClearToolAttributes(loop-player)
+        set {_u} to uuid of loop-player
+        delete {upg::xfer-src-slot::%{_u}%}
+        delete {upg::xfer-tgt-slot::%{_u}%}
+        if name of loop-player's current inventory is "{@xfer-title}":
+            close inventory of loop-player
+
+# ============================================================
+# CHUYỂN ĐIỂM RÈN +999 SANG VŨ KHÍ MỚI
+# ============================================================
+function upgFindHeldHotbarSlot(p: player) :: number:
+    set {_tool} to {_p}'s tool
+    if {_tool} is air:
+        return -1
+    loop integers from 0 to 8:
+        if slot loop-value of {_p}'s inventory is {_tool}:
+            return loop-value
+    return -1
+
+function upgRenderTransferGUI(p: player, gui: inventory):
+    set {_uuid} to uuid of {_p}
+    set {_pane} to 1 of gray stained glass pane named " "
+    set {_accent} to 1 of orange stained glass pane named " "
+    loop integers from 0 to 26:
+        set slot loop-value of {_gui} to {_pane}
+    loop 0, 1, 7, 8, 9, 17, 18, 19, 25 and 26:
+        set slot loop-value of {_gui} to {_accent}
+
+    set {_feeLine} to "&aMiễn phí"
+    if {@transfer-cost} > 0:
+        set {_feeLine} to "&e%emFormatMoney(ecoApplyPriceMult({@transfer-cost}))%$"
+    set slot 4 of {_gui} to 1 of book named "&6&l✦ CHUYỂN ĐIỂM RÈN (+{@max-upgrade}) ✦" with lore "&7Chuyển toàn bộ cấp &6+{@max-upgrade} &7từ vũ khí cũ", "&7sang một &avũ khí mới &7(cùng nhóm vũ khí).", "&7• Chuột phải vũ khí &6+{@max-upgrade}&7: Chọn nguồn", "&7• Chuột trái vũ khí mới: Chọn đích", "&7• Phí chuyển: %{_feeLine}%", "&c⚠ Vũ khí nguồn sẽ trở về +0!" and "&8(Giữ nguyên Enchant, tên riêng, VIP & Tinh Luyện)"
+
+    set {_srcSlot} to {upg::xfer-src-slot::%{_uuid}%}
+    set {_tgtSlot} to {upg::xfer-tgt-slot::%{_uuid}%}
+    set {_srcOk} to false
+    set {_tgtOk} to false
+
+    if {_srcSlot} is set:
+        if {_srcSlot} >= 0:
+            if {_srcSlot} <= 35:
+                set {_srcItem} to slot {_srcSlot} of {_p}'s inventory
+                if upgItemCategory({_srcItem}) is "weapon":
+                    if item amount of {_srcItem} is 1:
+                        if upgGetLevel({_srcItem}) >= {@max-upgrade}:
+                            set {_srcOk} to true
+    if {_srcOk} is true:
+        set slot 11 of {_gui} to {_srcItem}
+    else:
+        delete {upg::xfer-src-slot::%{_uuid}%}
+        set slot 11 of {_gui} to 1 of red stained glass pane named "&c&lChưa Chọn Vũ Khí Nguồn (+{@max-upgrade})" with lore "&7Chuột phải vào vũ khí &6+{@max-upgrade}", "&7trong túi đồ bên dưới để chọn!"
+
+    if {_tgtSlot} is set:
+        if {_tgtSlot} >= 0:
+            if {_tgtSlot} <= 35:
+                if {_tgtSlot} is not {_srcSlot}:
+                    set {_tgtItem} to slot {_tgtSlot} of {_p}'s inventory
+                    if upgItemCategory({_tgtItem}) is "weapon":
+                        if item amount of {_tgtItem} is 1:
+                            if upgGetLevel({_tgtItem}) < {@max-upgrade}:
+                                set {_tgtOk} to true
+    if {_tgtOk} is true:
+        set slot 15 of {_gui} to {_tgtItem}
+    else:
+        delete {upg::xfer-tgt-slot::%{_uuid}%}
+        set slot 15 of {_gui} to 1 of light blue stained glass pane named "&b&lChưa Chọn Vũ Khí Đích (Mới)" with lore "&7Chuột trái vào vũ khí mới", "&7trong túi đồ bên dưới để chọn!"
+
+    if {_srcOk} is true:
+        if {_tgtOk} is true:
+            set {_tgtOldLv} to upgGetLevel({_tgtItem})
+            delete {_cLore::*}
+            add "&7Nguồn: &eÔ %{_srcSlot} + 1% &8(&6+{@max-upgrade} &c→ +0&8)" to {_cLore::*}
+            add "&7Đích: &bÔ %{_tgtSlot} + 1% &8(&f+%{_tgtOldLv}% &a→ +{@max-upgrade}&8)" to {_cLore::*}
+            add "&7Phí chuyển: %{_feeLine}%" to {_cLore::*}
+            if {_tgtOldLv} > 0:
+                add "&c⚠ Cấp cũ +%{_tgtOldLv}% của vũ khí đích sẽ bị thay thế!" to {_cLore::*}
+            add "" to {_cLore::*}
+            add "&a&l▶ Click để xác nhận chuyển +{@max-upgrade}!" to {_cLore::*}
+            set slot 13 of {_gui} to 1 of emerald block named "&a&l✔ XÁC NHẬN CHUYỂN +{@max-upgrade}" with lore {_cLore::*}
+        else:
+            set slot 13 of {_gui} to 1 of gray dye named "&7Chờ chọn vũ khí đích" with lore "&7Chuột trái vào vũ khí mới ở túi dưới."
+    else:
+        set slot 13 of {_gui} to 1 of gray dye named "&7Chờ chọn vũ khí nguồn (+{@max-upgrade})" with lore "&7Chuột phải vào vũ khí +{@max-upgrade} ở túi dưới."
+
+    set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay lại /ren"
+    set slot 22 of {_gui} to 1 of sunflower named "&e&lĐặt Lại Lựa Chọn" with lore "&7Xóa nguồn & đích đang chọn"
+    set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
+
+function openUpgradeTransferGUI(p: player):
+    set {_uuid} to uuid of {_p}
+    set {_srcSlot} to upgFindHeldHotbarSlot({_p})
+    if {_srcSlot} >= 0:
+        set {_held} to slot {_srcSlot} of {_p}'s inventory
+        if upgItemCategory({_held}) is "weapon":
+            if upgGetLevel({_held}) >= {@max-upgrade}:
+                set {upg::xfer-src-slot::%{_uuid}%} to {_srcSlot}
+    delete {upg::xfer-tgt-slot::%{_uuid}%}
+    set {_gui} to chest inventory with 3 rows named "{@xfer-title}"
+    upgRenderTransferGUI({_p}, {_gui})
+    open {_gui} to {_p}
+
+function upgExecuteTransfer(p: player):
+    set {_uuid} to uuid of {_p}
+    set {_srcSlot} to {upg::xfer-src-slot::%{_uuid}%}
+    set {_tgtSlot} to {upg::xfer-tgt-slot::%{_uuid}%}
+    if {_srcSlot} is not set:
+        send "{@ren-prefix} &cHãy chọn vũ khí nguồn đạt &6+{@max-upgrade}&c trước!" to {_p}
+        stop
+    if {_tgtSlot} is not set:
+        send "{@ren-prefix} &cHãy chọn vũ khí mới (đích) trong túi đồ trước!" to {_p}
+        stop
+    if {_srcSlot} is {_tgtSlot}:
+        send "{@ren-prefix} &cVũ khí nguồn và đích không thể là cùng một món!" to {_p}
+        stop
+    set {_srcItem} to slot {_srcSlot} of {_p}'s inventory
+    set {_tgtItem} to slot {_tgtSlot} of {_p}'s inventory
+    if upgItemCategory({_srcItem}) is not "weapon":
+        send "{@ren-prefix} &cVũ khí nguồn không hợp lệ!" to {_p}
+        stop
+    if item amount of {_srcItem} is not 1:
+        send "{@ren-prefix} &cVũ khí nguồn phải là 1 món đơn lẻ!" to {_p}
+        stop
+    if upgGetLevel({_srcItem}) < {@max-upgrade}:
+        send "{@ren-prefix} &cVũ khí nguồn chưa đạt &6+{@max-upgrade}&c!" to {_p}
+        stop
+    if upgItemCategory({_tgtItem}) is not "weapon":
+        send "{@ren-prefix} &cVũ khí đích không hợp lệ! Chỉ chuyển sang vũ khí." to {_p}
+        stop
+    if item amount of {_tgtItem} is not 1:
+        send "{@ren-prefix} &cVũ khí đích phải là 1 món đơn lẻ!" to {_p}
+        stop
+    set {_oldTgtLv} to upgGetLevel({_tgtItem})
+    if {_oldTgtLv} >= {@max-upgrade}:
+        send "{@ren-prefix} &eVũ khí đích đã đạt tối đa &6+{@max-upgrade}&e rồi!" to {_p}
+        stop
+    if {@transfer-cost} > 0:
+        set {_fee} to ecoApplyPriceMult({@transfer-cost})
+        if emTryCharge({_p}, {_fee}, "upgrade_transfer") is false:
+            send "{@ren-prefix} &cKhông đủ &e%emFormatMoney({_fee})%$&c để chuyển điểm rèn!" to {_p}
+            stop
+
+    set {_newSrc} to upgRemoveUpgrade({_srcItem})
+    set {_newTgt} to upgApplyLoreAndMeta({_tgtItem}, {@max-upgrade}, "weapon")
+    set slot {_srcSlot} of {_p}'s inventory to {_newSrc}
+    set slot {_tgtSlot} of {_p}'s inventory to {_newTgt}
+    delete {upg::xfer-src-slot::%{_uuid}%}
+    delete {upg::xfer-tgt-slot::%{_uuid}%}
+    close inventory of {_p}
+    play sound "ui.toast.challenge_complete" with volume 1.0 and pitch 1.15 to {_p}
+    play sound "block.anvil.use" with volume 0.9 and pitch 1.25 to {_p}
+    send "{@ren-prefix} &a&lTHÀNH CÔNG! &fĐã chuyển toàn bộ điểm rèn &6&l+{@max-upgrade} &ftừ vũ khí cũ sang vũ khí mới!" to {_p}
+    dbLog("upgrade_transfer", name of {_p}, "%type of {_srcItem}% (+{@max-upgrade} -> +0) -> %type of {_tgtItem}% (+%{_oldTgtLv}% -> +{@max-upgrade})")
 
 function openUpgradeGUI(p: player):
     set {_gui} to chest inventory with 3 rows named "{@ren-title}"
@@ -299,21 +549,29 @@ function openUpgradeGUI(p: player):
     if {_cat} is "":
         set slot 13 of {_gui} to 1 of barrier named "&cChưa cầm vật phẩm hợp lệ" with lore "&7• Cầm vũ khí / giáp / công cụ → &aNâng cấp +999" and "&7• Cầm Sắt / Vàng / KC / Netherite / Star → &6Lò Rèn Đôi (max 64x)"
     else:
+        upgSyncHeldLore({_p})
+        set {_it} to {_p}'s tool
         set {_cur} to upgGetLevel({_it})
         set {_next} to min({@max-upgrade}, {_cur} + 1)
         set {_mat} to upgMaterialType({_next})
         set {_amt} to upgMaterialCost({_next})
         set {_money} to upgMoneyCost({_next})
         set slot 4 of {_gui} to {_it}
-        set slot 11 of {_gui} to 1 of anvil named "&a&lNâng Cấp +1" with lore "&7Hiện tại: &e+%{_cur}% &7→ &a+%{_next}%", "&7Cần: &f%{_amt}%x %upgMaterialName({_mat})% &7+ &e%emFormatMoney({_money})%$", "&7Vũ khí: &c+DMG &8| &7Công cụ: &e+Hiệu suất & &2+May mắn", "&8Mốc: Sắt(1-100) | Vàng(101-250) | KC(251-500)" and "&8Netherite(501-800) | Sao Nether(801-999)"
+        set slot 11 of {_gui} to 1 of anvil named "&a&lNâng Cấp +1" with lore "&7Hiện tại: &e+%{_cur}% &7→ &a+%{_next}%", "&7Cần: &f%{_amt}%x %upgMaterialName({_mat})% &7+ &e%emFormatMoney({_money})%$", "&7Vũ khí: &c+DMG &8| &7Giáp: &b-%% DMG &8| &7Công cụ: &e+Hiệu suất & &2+May mắn", "&8Mốc: Sắt(1-100) | Vàng(101-250) | KC(251-500)" and "&8Netherite(501-800) | Sao Nether(801-999)"
         set slot 13 of {_gui} to 1 of chipped anvil named "&e&lNâng Nhanh +5" with lore "&7Nâng tối đa 5 cấp liên tiếp nếu đủ đồ & tiền"
         set slot 15 of {_gui} to 1 of nether star named "&6&lNâng Nhanh +10" with lore "&7Nâng tối đa 10 cấp liên tiếp nếu đủ đồ & tiền"
+        if {_cat} is "weapon":
+            if {_cur} >= {@max-upgrade}:
+                set slot 22 of {_gui} to 1 of smithing table named "&d&l⇄ CHUYỂN ĐIỂM RÈN (+{@max-upgrade})" with lore "&7Vũ khí đã đạt cực hạn &6+{@max-upgrade}&7!", "&aChuyển toàn bộ +{@max-upgrade} sang vũ khí mới.", "&8(Vũ khí cũ về +0 • Giữ nguyên Enchant/VIP/TL)" and "&e▶ Click để mở giao diện chuyển!"
+            else:
+                set slot 22 of {_gui} to 1 of smithing table named "&7⇄ Chuyển Điểm Rèn (+{@max-upgrade})" with lore "&7Mở khóa khi vũ khí đạt &6+{@max-upgrade}&7." and "&7Hiện tại: &e+%{_cur}% &7/ {@max-upgrade}"
     set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
     set slot 26 of {_gui} to 1 of barrier named "&c&l✖ Đóng"
     open {_gui} to {_p}
 
 on inventory click:
-    if name of player's current inventory is "{@ren-title}":
+    set {_invTitle} to name of player's current inventory
+    if {_invTitle} is "{@ren-title}":
         cancel event
         if clicked inventory is player's inventory:
             stop
@@ -327,21 +585,99 @@ on inventory click:
         else if {_s} is 15:
             upgTryUpgradeHand(player, 10)
             openUpgradeGUI(player)
+        else if {_s} is 22:
+            if upgItemCategory(player's tool) is "weapon":
+                if upgGetLevel(player's tool) >= {@max-upgrade}:
+                    openUpgradeTransferGUI(player)
+                else:
+                    send "{@ren-prefix} &eCần đạt &6+{@max-upgrade} &emới có thể chuyển điểm rèn sang vũ khí mới!" to player
+                    play sound "block.note_block.bass" with volume 0.8 and pitch 0.8 to player
         else if {_s} is 18:
             close inventory of player
             wait 1 tick
             make player execute command "/sukien"
         else if {_s} is 26:
             close inventory of player
+        stop
+
+    if {_invTitle} is "{@xfer-title}":
+        cancel event
+        if clicked inventory is not set:
+            stop
+        set {_uuid} to uuid of player
+        if clicked inventory is player's inventory:
+            set {_slot} to index of event-slot
+            if {_slot} < 0:
+                stop
+            if {_slot} > 35:
+                stop
+            set {_it} to slot {_slot} of player's inventory
+            if upgItemCategory({_it}) is not "weapon":
+                send "{@ren-prefix} &cChỉ chọn được vũ khí!" to player
+                play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to player
+                stop
+            if item amount of {_it} is not 1:
+                send "{@ren-prefix} &cVũ khí phải là 1 món đơn lẻ!" to player
+                stop
+            set {_lv} to upgGetLevel({_it})
+            if "%click type%" contains "right":
+                if {_lv} < {@max-upgrade}:
+                    send "{@ren-prefix} &cVũ khí nguồn phải đạt &6+{@max-upgrade}&c! (Món này đang +%{_lv}%)" to player
+                    play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to player
+                    stop
+                set {upg::xfer-src-slot::%{_uuid}%} to {_slot}
+                if {upg::xfer-tgt-slot::%{_uuid}%} is {_slot}:
+                    delete {upg::xfer-tgt-slot::%{_uuid}%}
+                play sound "ui.button.click" with volume 0.7 and pitch 1.2 to player
+                upgRenderTransferGUI(player, player's current inventory)
+            else:
+                if {_slot} is {upg::xfer-src-slot::%{_uuid}%}:
+                    send "{@ren-prefix} &eKhông thể chọn trùng với vũ khí nguồn!" to player
+                    stop
+                if {_lv} >= {@max-upgrade}:
+                    if {upg::xfer-src-slot::%{_uuid}%} is not set:
+                        set {upg::xfer-src-slot::%{_uuid}%} to {_slot}
+                        play sound "ui.button.click" with volume 0.7 and pitch 1.2 to player
+                        upgRenderTransferGUI(player, player's current inventory)
+                    else:
+                        send "{@ren-prefix} &eVũ khí đích đã đạt +{@max-upgrade} rồi! (Chuột phải để đổi làm nguồn)" to player
+                        play sound "block.note_block.bass" with volume 0.7 and pitch 0.8 to player
+                    stop
+                set {upg::xfer-tgt-slot::%{_uuid}%} to {_slot}
+                play sound "ui.button.click" with volume 0.7 and pitch 1.35 to player
+                upgRenderTransferGUI(player, player's current inventory)
+            stop
+        set {_s} to index of event-slot
+        if {_s} is 13:
+            upgExecuteTransfer(player)
+        else if {_s} is 18:
+            openUpgradeGUI(player)
+        else if {_s} is 22:
+            delete {upg::xfer-src-slot::%{_uuid}%}
+            delete {upg::xfer-tgt-slot::%{_uuid}%}
+            play sound "ui.button.click" with volume 0.7 and pitch 1.0 to player
+            upgRenderTransferGUI(player, player's current inventory)
+        else if {_s} is 26:
+            close inventory of player
 
 on inventory drag:
-    if name of player's current inventory is "{@ren-title}":
+    set {_invTitle} to name of player's current inventory
+    if {_invTitle} is "{@ren-title}" or "{@xfer-title}":
         cancel event
+
+on inventory close:
+    if name of event-inventory is "{@xfer-title}":
+        set {_u} to uuid of player
+        delete {upg::xfer-src-slot::%{_u}%}
+        delete {upg::xfer-tgt-slot::%{_u}%}
 
 command /ren [<text>]:
     aliases: /nangcap
     trigger:
         if sender is not a player:
+            stop
+        if arg-1 is "chuyen" or "transfer" or "swap":
+            openUpgradeTransferGUI(player)
             stop
         if arg-1 is "lay" or "nhan" or "claim":
             if {rendoi::active::%uuid of player%} is true:

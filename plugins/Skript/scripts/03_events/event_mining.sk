@@ -22,6 +22,25 @@ function oreBaseCash(b: block) :: number:
         return 1400
     return 0
 
+# Hệ số tỷ lệ rơi mạch quặng hiếm tương ứng với độ hiếm từng loại khoáng sản
+# Than/Đồng (1.0x) | Sắt (1.3x) | Lapis/Redstone/Thạch Anh (1.6x)
+# Vàng (2.2x) | Kim Cương/Ngọc Lục Bảo (3.5x) | Mảnh Cổ Đại (5.0x)
+function oreRarityRateMult(b: block) :: number:
+    set {_bt} to type of {_b}
+    if {_bt} is coal ore or deepslate coal ore or copper ore or deepslate copper ore:
+        return 1.0
+    if {_bt} is iron ore or deepslate iron ore:
+        return 1.3
+    if {_bt} is lapis ore or deepslate lapis ore or redstone ore or deepslate redstone ore or nether quartz ore:
+        return 1.6
+    if {_bt} is gold ore or deepslate gold ore or nether gold ore:
+        return 2.2
+    if {_bt} is diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore:
+        return 3.5
+    if {_bt} is ancient debris:
+        return 5.0
+    return 1.0
+
 on break with priority high:
     if event is cancelled:
         stop
@@ -50,30 +69,31 @@ on break with priority high:
     if {em::active} is "MINING":
         set {_mult} to 2.2
     set {_luckBonus} to lvGetLuckBonus(player) * charmGetLuckMultiplier(player)
-    set {_tierMult} to {_mult} * {_luckBonus}
+    set {_oreRarityMult} to oreRarityRateMult(event-block)
+    set {_tierMult} to min(15.0, {_mult} * {_luckBonus} * {_oreRarityMult})
     set {_rareRoll} to random number between 0 and 100
     set {_bonusMoney} to 0
-    if {_rareRoll} <= (0.03 * {_tierMult}):
+    if {_rareRoll} <= (0.05 * {_tierMult}):
         set {_bonusMoney} to round({_cash} * 150)
         broadcast "&6══════════════════════════════════════════════════"
         broadcast "&d&l✦ THẦN THOẠI! &e%player% &fđào trúng &d&lMẠCH QUẶNG THẦN THOẠI &f→ &a+%emFormatMoney({_bonusMoney})%$&f!"
         broadcast "&6══════════════════════════════════════════════════"
         send title "&d&l✦ MẠCH THẦN THOẠI ✦" with subtitle "&a+%emFormatMoney({_bonusMoney})%$" to player for 3 seconds
         play sound "ui.toast.challenge_complete" with volume 0.7 and pitch 1.0 to all players
-    else if {_rareRoll} <= (0.15 * {_tierMult}):
+    else if {_rareRoll} <= (0.25 * {_tierMult}):
         set {_bonusMoney} to round({_cash} * 60)
         broadcast "&6[Khai Khoáng] &6&l✦ HUYỀN THOẠI! &e%player% &fđào trúng &6mạch quặng huyền thoại &fvà nhận &a+%emFormatMoney({_bonusMoney})%$&f!"
         send title "&6&l✦ MẠCH HUYỀN THOẠI ✦" with subtitle "&a+%emFormatMoney({_bonusMoney})%$" to player for 3 seconds
         play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.2 to player
-    else if {_rareRoll} <= (0.50 * {_tierMult}):
+    else if {_rareRoll} <= (0.70 * {_tierMult}):
         set {_bonusMoney} to round({_cash} * 28)
         broadcast "&6[Khai Khoáng] &5&l✦ SỬ THI! &e%player% &fđào trúng &5mạch quặng sử thi &fvà nhận &a+%emFormatMoney({_bonusMoney})%$&f!"
         play sound "entity.player.levelup" with volume 0.9 and pitch 1.1 to player
-    else if {_rareRoll} <= (1.10 * {_tierMult}):
+    else if {_rareRoll} <= (1.50 * {_tierMult}):
         set {_bonusMoney} to round({_cash} * 12)
         broadcast "&6[Khai Khoáng] &e%player% &fđào trúng mạch quặng cực hiếm và nhận trực tiếp &a+%emFormatMoney({_bonusMoney})%$&f!"
         play sound "ui.toast.challenge_complete" with volume 0.8 and pitch 1.3 to player
-    else if {_rareRoll} <= (5.50 * {_tierMult}):
+    else if {_rareRoll} <= (6.00 * {_tierMult}):
         set {_bonusMoney} to round({_cash} * 4)
         send action bar "&e✦ Mạch quặng quý! &a+%emFormatMoney({_bonusMoney})%$" to player
         play sound "entity.experience_orb.pickup" with volume 0.8 and pitch 1.3 to player

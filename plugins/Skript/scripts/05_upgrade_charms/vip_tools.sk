@@ -1,11 +1,11 @@
 # ============================================================
 # KỸ NĂNG 5 CÔNG CỤ [VIP] (05_upgrade_charms/vip_tools.sk)
 # Copy từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
-# - mine_3x3     (Cúp Địa Tâm: đào 3x3, Shift = 1x1)
-# - tunnel_pick  (Cúp Mũi Khoan Hầm: đào hầm 1x2x5, Shift = 1x1)
-# - farm_scythe  (Cuốc Thần Nông: thu hoạch 3x3, tự trồng lại, thưởng tiền)
-# - builder_axe  (Rìu Đại Kiến Trúc Sư: chặt cây hàng loạt tối đa 24 gỗ)
-# - ranch_shovel (Xẻng Địa Chủ: xúc đất/cát/sỏi/tuyết 3x3, Shift = 1x1)
+# - mine_3x3     (Cúp Địa Tâm: đào 3x3, Haste II khi cầm, Shift = 1x1)
+# - tunnel_pick  (Cúp Mũi Khoan Hầm: đào hầm 1x2x7, Haste II khi cầm, Shift = 1x1)
+# - farm_scythe  (Cuốc Thần Nông: thu hoạch 3x3, tự trồng lại, Speed I khi cầm, +35–75$/cây)
+# - builder_axe  (Rìu Đại Kiến Trúc Sư: chặt cây hàng loạt tối đa 48 gỗ, Haste II khi cầm)
+# - ranch_shovel (Xẻng Địa Chủ: xúc đất/cát/sỏi/tuyết 3x3, Haste II khi cầm, Shift = 1x1)
 # (Cần Câu Hải Vương fish_rod đã chạy trong 03_events/event_fishing.sk)
 # ============================================================
 
@@ -156,7 +156,7 @@ function vipBreak3x3(p: player, center: block, mode: text):
                 set {_replantLoc::%{_replantN}%} to location of loop-value
                 set {_replantType::%{_replantN}%} to type of loop-value
                 set {_replantKey::%{_replantN}%} to {_ck}
-            emGiveMoney({_p}, random integer between 15 and 35, "vip_farm_scythe")
+            emGiveMoney({_p}, random integer between 35 and 75, "vip_farm_scythe")
         make {_p} break loop-value
     delete {vip::breaking::%{_uuid}%}
     if {_replantN} > 0:
@@ -193,7 +193,7 @@ function vipBreakTunnel2x1x5(p: player, center: block):
             if {_yaw} <= 225:
                 set {_wx} to 1
                 set {_wz} to 0
-        loop integers from 0 to 4:
+        loop integers from 0 to 6:
             set {_step} to loop-value
             loop integers from 0 to 1:
                 set {_hi} to loop-value-2
@@ -226,7 +226,7 @@ function vipBreakTunnel2x1x5(p: player, center: block):
             if {_yaw} <= 225:
                 set {_wx} to 1
                 set {_wz} to 0
-        loop integers from 0 to 4:
+        loop integers from 0 to 6:
             set {_step} to loop-value
             loop integers from 0 to 1:
                 set {_hi} to loop-value-2
@@ -262,7 +262,7 @@ function vipBreakTunnel2x1x5(p: player, center: block):
         set {_hStep} to 1
         if {_cy} >= floor(y-coord of {_p}) + 1:
             set {_hStep} to -1
-        loop integers from 0 to 4:
+        loop integers from 0 to 6:
             set {_step} to loop-value
             loop integers from 0 to 1:
                 set {_hi} to loop-value-2
@@ -305,7 +305,7 @@ function vipChopTree(p: player, origin: block):
     delete {_targets::*}
     set {_leafCount} to 0
     while {_qHead} <= {_qTail}:
-        if size of {_targets::*} >= 24:
+        if size of {_targets::*} >= 48:
             stop loop
         set {_curLoc} to {_queue::%{_qHead}%}
         add 1 to {_qHead}
@@ -319,7 +319,7 @@ function vipChopTree(p: player, origin: block):
                     add 1 to {_leafCount}
             if {_visited::%{_lbLoc}%} is not true:
                 if type of {_lb} is {_logType}:
-                    if size of {_targets::*} < 24:
+                    if size of {_targets::*} < 48:
                         set {_visited::%{_lbLoc}%} to true
                         add 1 to {_qTail}
                         set {_queue::%{_qTail}%} to {_lbLoc}
@@ -373,7 +373,7 @@ on break with priority monitor:
             if {_replantKey} is not "":
                 set {_replantLoc} to location of event-block
                 set {_replantType} to type of event-block
-            emGiveMoney(player, random integer between 15 and 35, "vip_farm_scythe")
+            emGiveMoney(player, random integer between 35 and 75, "vip_farm_scythe")
             if player is not sneaking:
                 vipBreak3x3(player, event-block, "farm_scythe")
             if {_replantKey} is not "":
@@ -420,3 +420,13 @@ on break with priority monitor:
             stop
         if type of event-block is tagged with minecraft block tag "logs":
             vipChopTree(player, event-block)
+
+every 2 seconds:
+    loop all players:
+        set {_tp} to loop-player
+        if gamemode of {_tp} is survival:
+            set {_heldVip} to text data tag "survival_events:vip_item" of {_tp}'s tool
+            if {_heldVip} is "mine_3x3" or "tunnel_pick" or "ranch_shovel" or "builder_axe":
+                apply ambient potion effect of haste of tier 2 for 4 seconds to {_tp}
+            else if {_heldVip} is "farm_scythe":
+                apply ambient potion effect of speed of tier 1 for 4 seconds to {_tp}

@@ -1,7 +1,7 @@
 # ============================================================
 # HỆ THỐNG CÂU CÁ ẢO — SQLITE (03_events/event_fishing.sk)
 # - Giữ nguyên công thức gốc cauca.sk: chống AFK/macro, Cần Câu Hải Vương [VIP]
-#   (tự kéo, +20% kg, +300$/cá), Mồi Câu x2, 4 phẩm chất, Cá Vàng Thử Thách (tối đa 4 lần)
+#   (tự kéo, +40% cơ hội, +35% kg, +500$/cá), Mồi Câu x2, 4 phẩm chất, Cá Vàng Thử Thách (tối đa 4 lần)
 # - KHÔNG tạo item cá quý gắn NBT trong túi đồ: xóa entity rơi ra và lưu thẳng vào
 #   3 bảng SQLite trong smp_data.db (cauca_bag, cauca_dex, cauca_stats)
 # - Gom tất cả vào 1 lệnh DUY NHẤT: /cauca (4 hàng - 36 slot)
@@ -14,9 +14,9 @@ options:
     challenge-gui-title: &6&l✦ CÁ THỬ THÁCH ✦
     price-thuythan-per-kg: 1000
     max-fish-price: 1000000
-    challenge-max-price: 250000
-    challenge-base-min: 5000
-    challenge-base-max: 40000
+    challenge-max-price: 120000
+    challenge-base-min: 2500
+    challenge-base-max: 15000
     challenge-base-chance: 1
     challenge-max-chance: 5
     challenge-retry-delay-seconds: 3
@@ -176,7 +176,7 @@ function fishEventHeso() :: number:
 function fishRateMultiplier(p: player) :: number:
     set {_mult} to fishEventHeso() * lvGetLuckBonus({_p}) * charmGetLuckMultiplier({_p}) * fourSeasonRareMultiplier()
     if fishHasVipRod({_p}) is true:
-        set {_mult} to {_mult} * 1.25
+        set {_mult} to {_mult} * 1.40
     if {vq::bait-sec::%uuid of {_p}%} is set:
         set {_mult} to {_mult} * 2
     return min(99.8 / 14.5, {_mult})
@@ -223,7 +223,7 @@ function fishCalcSellValue(p: player, qty: number, baseTotal: number) :: number:
         return 0
     set {_final} to {_baseTotal}
     if fishHasMerchantCrown({_p}) is true:
-        set {_final} to min({_qty} * {@max-fish-price}, {_baseTotal} + round({_baseTotal} * 0.15))
+        set {_final} to min({_qty} * {@max-fish-price}, {_baseTotal} + round({_baseTotal} * 0.25))
     return {_final}
 
 function fishRollBaseFish() :: item:
@@ -389,11 +389,11 @@ function fishProcessCatch(p: player, item: item, isAuto: boolean) :: text:
 
     set {_hasVipRod} to fishHasVipRod({_p})
     if {_hasVipRod} is true:
-        emGiveMoney({_p}, 300, "cauca_vip_rod")
+        emGiveMoney({_p}, 500, "cauca_vip_rod")
         if {_isAuto} is true:
-            send action bar "&3&l🎣 Cần Câu Hải Vương (Tự kéo): &a+300$" to {_p}
+            send action bar "&3&l🎣 Cần Câu Hải Vương (Tự kéo): &a+500$" to {_p}
         else:
-            send action bar "&3&l🎣 Cần Câu Hải Vương: &a+300$" to {_p}
+            send action bar "&3&l🎣 Cần Câu Hải Vương: &a+500$" to {_p}
 
     if {vq::bait-sec::%uuid of {_p}%} is set:
         set {_extra} to random integer between 1 and 100
@@ -437,7 +437,7 @@ function fishProcessCatch(p: player, item: item, isAuto: boolean) :: text:
         return "normal"
 
     if {_hasVipRod} is true:
-        set {_kg} to {_kg} * 1.2
+        set {_kg} to {_kg} * 1.35
     set {_kg} to min(1000, round({_kg} * 10) / 10)
     set {_gia} to fishCalcPrice({_pham}, {_kg})
     set {_tierTag} to fishTierName({_pham})
@@ -583,7 +583,7 @@ function caucaSellTier(p: player, tier: text):
     add cauca earned {_finalVal} for {_p}
     set {_crownNote} to ""
     if fishHasMerchantCrown({_p}) is true:
-        set {_crownNote} to " &6(Mũ Chiêu Tài +15%%)"
+        set {_crownNote} to " &6(Mũ Chiêu Tài +25%%)"
     send "&a&l[Giỏ Cá] &fĐã bán &e%{_qty}%x &f%fishTierName({_tier})% &f→ &a&l+%emFormatMoney({_finalVal})%$&f!%{_crownNote}%" to {_p}
     play sound "entity.experience_orb.pickup" with volume 1 and pitch 1.2 to {_p}
 
@@ -608,7 +608,7 @@ function caucaSellAllUnlocked(p: player):
         add cauca earned {_totalMoney} for {_p}
         set {_crownNote} to ""
         if fishHasMerchantCrown({_p}) is true:
-            set {_crownNote} to " &6(Mũ Chiêu Tài +15%%)"
+            set {_crownNote} to " &6(Mũ Chiêu Tài +25%%)"
         send "&a&l[Giỏ Cá] &fĐã bán &e%{_totalQty}% con cá chưa khóa &f→ &a&l+%emFormatMoney({_totalMoney})%$&f!%{_crownNote}%" to {_p}
         play sound "entity.experience_orb.pickup" with volume 1 and pitch 1.2 to {_p}
     else:
@@ -644,14 +644,14 @@ function openCauCaGUI(p: player):
     if {em::active} is "FISHING":
         add "&bHội Câu Cá đang mở (x%fishEventHeso()%)" to lore of {_info}
     if fishHasVipRod({_p}) is true:
-        add "&3Cần Hải Vương: Tự kéo, +20%% kg, +300$/cá" to lore of {_info}
+        add "&3Cần Hải Vương: Tự kéo, +40%% cơ hội, +35%% kg, +500$/cá" to lore of {_info}
     if {vq::bait-sec::%uuid of {_p}%} is set:
         set {_baitSec} to {vq::bait-sec::%uuid of {_p}%}
         set {_baitMin} to floor({_baitSec} / 60)
         set {_baitRem} to mod({_baitSec}, 60)
         add "&bMồi Câu x2: còn %{_baitMin}%p %{_baitRem}%s" to lore of {_info}
     if fishHasMerchantCrown({_p}) is true:
-        add "&6Mũ Chiêu Tài: +15%% giá bán cá" to lore of {_info}
+        add "&6Mũ Chiêu Tài: +25%% giá bán cá" to lore of {_info}
     add "&6Thủy Thần: 0,2%% cố định" to lore of {_info}
     add "&dThủy Quái: %round(2 * {_totalHeso} * 100) / 100%%%" to lore of {_info}
     add "&aKhổng Lồ: %round(4 * {_totalHeso} * 100) / 100%%%" to lore of {_info}
@@ -698,9 +698,9 @@ function openCauCaGUI(p: player):
             set {_bv} to cauca bag value of {_tr} for {_p}
             add fishCalcSellValue({_p}, {_q}, {_bv}) to {_sellTotal}
     if {_sellQty} > 0:
-        set {_crownLine} to "&8Đội Mũ Chiêu Tài được +15%% giá bán"
+        set {_crownLine} to "&8Đội Mũ Chiêu Tài được +25%% giá bán"
         if fishHasMerchantCrown({_p}) is true:
-            set {_crownLine} to "&6✔ Đang cộng +15%% Mũ Chiêu Tài!"
+            set {_crownLine} to "&6✔ Đang cộng +25%% Mũ Chiêu Tài!"
         set slot 22 of {_gui} to 1 of emerald named "&a&l✦ BÁN TẤT CẢ CÁ CHƯA KHÓA ✦" with lore "&7Số lượng sẽ bán: &e%{_sellQty}% con", "&7Tiền nhận dự kiến: &a&l%emFormatMoney({_sellTotal})%$", {_crownLine}, "&8(Cá đang khóa sẽ được giữ lại)" and "&a▶ Click để bán ngay!"
     else:
         set slot 22 of {_gui} to 1 of emerald named "&7Bán Tất Cả Cá Chưa Khóa" with lore "&7Không có cá chưa khóa nào để bán." and "&8Hãy đi câu để săn cá quý!"

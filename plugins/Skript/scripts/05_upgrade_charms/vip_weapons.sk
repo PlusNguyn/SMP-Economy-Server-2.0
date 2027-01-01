@@ -1,10 +1,10 @@
 # ============================================================
 # KỸ NĂNG 4 VŨ KHÍ [VIP] (05_upgrade_charms/vip_weapons.sk)
 # Copy từ C:\GitHub Project\SMP server\plugins\Skript\scripts\muagiai.sk
-# - hunt_blade   (Kiếm Huyết Nguyệt: +20% DMG quái, hạ quái hồi +2 HP & +100$)
-# - hunter_bow   (Cung Thần Xạ: Infinity + Mending, +20% DMG quái)
-# - war_mace     (Chùy Cuồng Lôi: +15% DMG, rơi >=1.5 block gọi sét +25% DMG, cd 8s)
-# - rider_spear  (Giáo Kỵ Sĩ: +20% / +35% khi cưỡi thú, Speed I 3s, cd 6s)
+# - hunt_blade   (Kiếm Huyết Nguyệt: +35% DMG quái, hạ quái hồi +4 HP & +200$)
+# - hunter_bow   (Cung Thần Xạ: Infinity + Mending, +35% DMG quái)
+# - war_mace     (Chùy Cuồng Lôi: +30% DMG, rơi >=1.5 block gọi sét +45% DMG, cd 5s)
+# - rider_spear  (Giáo Kỵ Sĩ: +35% / +55% khi cưỡi thú, Speed II 4s + Strength I 3s, cd 5s)
 # ============================================================
 
 on load:
@@ -33,39 +33,40 @@ on damage with priority high:
     if attacker is a projectile:
         if text data tag "survival_events:hunter_arrow" of attacker is "1":
             if victim is a monster:
-                set damage to damage * 1.2
+                set damage to damage * 1.35
     else if attacker is a player:
         if gamemode of attacker is survival:
             if victim is a monster:
                 set {_attVip} to text data tag "survival_events:vip_item" of attacker's tool
                 if {_attVip} is "hunt_blade":
-                    set damage to damage * 1.2
+                    set damage to damage * 1.35
                 else if {_attVip} is "war_mace":
-                    set damage to damage * 1.15
+                    set damage to damage * 1.30
                     if fall distance of attacker >= 1.5:
                         set {_au} to uuid of attacker
                         set {_canMace} to true
                         if {vip::mace-cd::%{_au}%} is set:
-                            if difference between now and {vip::mace-cd::%{_au}%} < 8 seconds:
+                            if difference between now and {vip::mace-cd::%{_au}%} < 5 seconds:
                                 set {_canMace} to false
                         if {_canMace} is true:
                             set {vip::mace-cd::%{_au}%} to now
-                            set damage to damage * 1.25
+                            set damage to damage * 1.45
                             strike lightning effect at location of victim
                             play sound "item.mace.smash_ground_heavy" with volume 0.9 and pitch 1.0 at location of victim
                 else if {_attVip} is "rider_spear":
                     if vehicle of attacker is set:
-                        set damage to damage * 1.35
+                        set damage to damage * 1.55
                     else:
-                        set damage to damage * 1.2
+                        set damage to damage * 1.35
                     set {_au} to uuid of attacker
                     set {_canSpear} to true
                     if {vip::spear-cd::%{_au}%} is set:
-                        if difference between now and {vip::spear-cd::%{_au}%} < 6 seconds:
+                        if difference between now and {vip::spear-cd::%{_au}%} < 5 seconds:
                             set {_canSpear} to false
                     if {_canSpear} is true:
                         set {vip::spear-cd::%{_au}%} to now
-                        apply ambient potion effect of speed of tier 1 for 3 seconds to attacker
+                        apply ambient potion effect of speed of tier 2 for 4 seconds to attacker
+                        apply ambient potion effect of strength of tier 1 for 3 seconds to attacker
 
 on death with priority monitor:
     if victim is not a monster:
@@ -82,5 +83,5 @@ on death with priority monitor:
     if gamemode of {_killer} is not survival:
         stop
     if text data tag "survival_events:vip_item" of {_killer}'s tool is "hunt_blade":
-        set health of {_killer} to min(max health of {_killer}, (health of {_killer}) + 2)
-        emGiveMoney({_killer}, 100, "vip_hunt_blade")
+        set health of {_killer} to min(max health of {_killer}, (health of {_killer}) + 4)
+        emGiveMoney({_killer}, 200, "vip_hunt_blade")
