@@ -28,7 +28,9 @@ function fourSeasonIsPermanentIceBiome(loc: location) :: boolean:
     set {_b} to "%biome at {_loc}%" in lower case
     replace all "minecraft:" with "" in {_b}
     replace all " " with "_" in {_b}
-    if {_b} is "frozen_ocean" or "deep_frozen_ocean" or "frozen_peaks" or "ice_spikes":
+    if {_b} is "grove" or "jagged_peaks":
+        return true
+    if {_b} contains "frozen" or "snowy" or "ice_spikes" or "glacial" or "wintry":
         return true
     return false
 
@@ -46,6 +48,8 @@ function fourSeasonMeltIceStack(startBlock: block):
             if {_ct} is not frosted ice:
                 stop loop
         set {_cLoc} to location of {_cur}
+        if fourSeasonIsPermanentIceBiome({_cLoc}) is true:
+            stop loop
         if {em::placed::%{_cLoc}%} is true:
             stop loop
         if {four::placed-ice::%{_cLoc}%} is true:
@@ -80,6 +84,8 @@ function fourSeasonThawChunk(w: world, cx: number, cz: number, meltSnow: boolean
             set {_above} to block above {_top}
             set {_at} to type of {_above}
             set {_isPermIce} to fourSeasonIsPermanentIceBiome({_topLoc})
+            if {_isPermIce} is true:
+                continue
             set {_isCold} to false
             if fourSeasonClimateAtLoc({_topLoc}) is "cold":
                 set {_isCold} to true
@@ -93,41 +99,38 @@ function fourSeasonThawChunk(w: world, cx: number, cz: number, meltSnow: boolean
                 set {_below} to block below {_top}
                 set {_bt} to type of {_below}
                 if {_bt} is ice or frosted ice:
-                    if {_isPermIce} is false:
+                    if fourSeasonIsPermanentIceBiome(location of {_below}) is false:
                         set block at {_topLoc} to air
                         fourSeasonMeltIceStack({_below})
-                    else if {_meltSnow} is true:
-                        if {_isCold} is false:
-                            set block at {_topLoc} to air
                 else if {_meltSnow} is true:
                     if {_isCold} is false:
                         set block at {_topLoc} to air
             else if {_t} is ice or frosted ice:
-                if {_isPermIce} is false:
-                    fourSeasonMeltIceStack({_top})
-            else if {_isPermIce} is false:
-                if {_t} is water:
+                fourSeasonMeltIceStack({_top})
+            else if {_t} is water:
+                set {_cur} to block below {_top}
+                loop 3 times:
+                    set {_ct} to type of {_cur}
+                    if {_ct} is ice or frosted ice:
+                        fourSeasonMeltIceStack({_cur})
+                        stop loop
+                    else if {_ct} is not water:
+                        stop loop
+                    set {_cur} to block below {_cur}
+            else:
+                set {_tName} to "%{_t}%" in lower case
+                if {_tName} contains "leaves" or "log" or "wood" or "lily" or "sugar cane" or "bamboo" or "grass" or "fern" or "vine" or "moss" or "bush" or "flower":
                     set {_cur} to block below {_top}
-                    loop 3 times:
+                    loop 12 times:
                         set {_ct} to type of {_cur}
                         if {_ct} is ice or frosted ice:
+                            if fourSeasonIsPermanentIceBiome(location of {_cur}) is true:
+                                stop loop
+                            if type of block above {_cur} is snow:
+                                set block at location of block above {_cur} to air
                             fourSeasonMeltIceStack({_cur})
                             stop loop
-                        else if {_ct} is not water:
-                            stop loop
                         set {_cur} to block below {_cur}
-                else:
-                    set {_tName} to "%{_t}%" in lower case
-                    if {_tName} contains "leaves" or "log" or "wood" or "lily" or "sugar cane" or "bamboo" or "grass" or "fern" or "vine" or "moss" or "bush" or "flower":
-                        set {_cur} to block below {_top}
-                        loop 12 times:
-                            set {_ct} to type of {_cur}
-                            if {_ct} is ice or frosted ice:
-                                if type of block above {_cur} is snow:
-                                    set block at location of block above {_cur} to air
-                                fourSeasonMeltIceStack({_cur})
-                                stop loop
-                            set {_cur} to block below {_cur}
 
 function fourSeasonThawNextChunk(p: player, w: world, meltSnow: boolean) :: boolean:
     set {_uuid} to uuid of {_p}
