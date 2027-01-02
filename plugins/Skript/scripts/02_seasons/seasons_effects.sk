@@ -382,13 +382,9 @@ every {@tick-interval-seconds} seconds:
                                 if {_effSlow} is ambient:
                                     remove slowness from potion effects of {_p}
 
-# CẤM đóng băng mặt nước toàn bộ overworld vào mùa Đông
+# CẤM đóng băng nước tự nhiên thành băng ở mọi mùa và mọi thế giới
 on form of ice:
-    if fourSeasonId() is 3:
-        set {_w} to emWorld()
-        if {_w} is set:
-            if world of event-block is {_w}:
-                cancel event
+    cancel event
 
 # Xuân: cây trồng lớn nhanh (+40%) + mía/tre (+30%)
 on grow with priority monitor:

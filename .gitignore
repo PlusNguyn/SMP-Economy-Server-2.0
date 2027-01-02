@@ -43,3 +43,25 @@ plugins/Skript/scripts/-examples/
 !plugins/FancyNpcs/
 plugins/FancyNpcs/*
 !plugins/FancyNpcs/npcs.yml
+!plugins/NewSeasons/
+plugins/NewSeasons/*
+!plugins/NewSeasons/biomeConfiguration/
+plugins/NewSeasons/biomeConfiguration/*
+!plugins/NewSeasons/biomeConfiguration/forests.yml
+!plugins/NewSeasons/biomeConfiguration/plains_meadows.yml
+!plugins/NewSeasons/biomeConfiguration/rivers_shores.yml
+!plugins/NewSeasons/biomeConfiguration/taigas_snowy.yml
+!plugins/NewSeasons/terralith configuration/
+plugins/NewSeasons/terralith configuration/*
+!plugins/NewSeasons/terralith configuration/biomeConfiguration/
+plugins/NewSeasons/terralith configuration/biomeConfiguration/*
+!plugins/NewSeasons/terralith configuration/biomeConfiguration/forests.yml
+!plugins/NewSeasons/terralith configuration/biomeConfiguration/plains_meadows.yml
+!plugins/NewSeasons/terralith configuration/biomeConfiguration/rivers_shores.yml
+!plugins/NewSeasons/terralith configuration/biomeConfiguration/taigas_snowy.yml
+!plugins/WorldGuard/
+plugins/WorldGuard/*
+!plugins/WorldGuard/config.yml
+!plugins/GriefPreventionData/
+plugins/GriefPreventionData/*
+!plugins/GriefPreventionData/config.yml
