@@ -4,7 +4,7 @@
 # - Xuân: giữ bản cũ (4mua.sk)
 # - Hạ: giữ bản cũ (4mua.sk — +12% tỉ lệ hiếm)
 # - Thu: gộp cũ & mới (+25% rơi quặng mới + 18% thưởng thu hoạch/chặt cây cũ + gió giật)
-# - Đông: dùng bản cũ (4mua.sk) nhưng CẤM đóng băng nước toàn overworld
+# - Đông: dùng bản cũ (4mua.sk)
 # ============================================================
 
 options:
@@ -102,7 +102,7 @@ function fourSeasonBuffSummary(id: number) :: text:
         return "+12%% cá quý, nắng nóng tụt đói & giáp nặng mệt"
     if {_id} is 2:
         return "+25%% rơi quặng, 18%% quà nông/gỗ, -20%% dmg rơi"
-    return "Giá lạnh (không đóng băng nước), quái đêm +tiền/+XP"
+    return "Giá lạnh, quái đêm +tiền/+XP"
 
 function fourSeasonDaysLeft() :: number:
     set {_day} to floor(max(0, {em::day} ? 0))

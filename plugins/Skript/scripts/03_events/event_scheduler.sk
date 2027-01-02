@@ -4,7 +4,7 @@
 # - Ngày 1–2 (Pha 1–2): Sự kiện chính A (2 ngày chơi) — trọng số theo mùa
 # - Ngày 3 (Pha 3): Ngày nghỉ
 # - Ngày 4–5 (Pha 4–5): Sự kiện chính B (2 ngày chơi) — khác A
-#   (Đêm Pha 4: Trăng Non / Boss Đêm — gộp thưởng Thần tài!)
+#   (Đêm Pha 4: Trăng Non / Boss Đêm)
 # - Ngày 6 (Pha 6): Sự kiện phụ 1 ngày (xoay vòng Kiến thiết / Truy nã)
 # - Ngày 7 (Pha 7): Ngày cuối chu kỳ (Sàn CK mở ngày 4–8/8, Pha 3–7)
 # ============================================================
@@ -84,6 +84,8 @@ function emEnd():
     delete {em::start-day}
     delete {em::display-name}
     delete {em::night-event}
+    delete {em::activity-mult}
+    delete {em::activity-mult-preset}
 
 function emBegin(t: text, durDays: number = 1):
     if {em::active} is not "NONE":
@@ -103,7 +105,7 @@ function emBegin(t: text, durDays: number = 1):
         set {em::night-event} to "NEW_MOON"
         broadcast "&4══════════════════════════════════════════════════"
         broadcast "&4&l☠ %{em::display-name}% ☠"
-        broadcast "&fBoss Đêm mang quỹ thưởng lớn (đã gộp Thần Tài) & tự cân bằng theo số người online!"
+        broadcast "&fBoss Đêm mang quỹ thưởng lớn & tự cân bằng theo số người online!"
         broadcast "&4══════════════════════════════════════════════════"
         send title "&4&l%{em::display-name}%" with subtitle "&fBoss Đêm • Hạ gục trước bình minh!" to all players for 4 seconds
         play sound "entity.wither.spawn" with volume 0.8 and pitch 0.7 to all players

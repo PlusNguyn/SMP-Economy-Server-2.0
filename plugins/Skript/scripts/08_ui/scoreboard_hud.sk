@@ -152,9 +152,11 @@ function sbEventPlainName() :: text:
     if {em::active} is "HARVEST":
         return "Bội Thu"
     if {em::active} is "MINING":
-        return "Khai Khoáng"
+        set {_mt} to emActivityMultText("MINING")
+        return "Khai Khoáng %{_mt}%"
     if {em::active} is "FISHING":
-        return "Câu Cá"
+        set {_ft} to emActivityMultText("FISHING")
+        return "Câu Cá %{_ft}%"
     if {em::active} is "COMBAT":
         return "Đánh Quái"
     if {em::active} is "TRADING":

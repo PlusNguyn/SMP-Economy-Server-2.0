@@ -1,6 +1,6 @@
 # ============================================================
 # BOSS ĐÊM (07_boss_market_sell/night_boss.sk)
-# - Gộp quỹ thưởng tiền của Thần Tài cũ + scale HP/DMG theo số player online
+# - Scale HP/DMG & quỹ thưởng theo số player online
 # - Lệnh: /bossdem (/nightboss) [spawn|kill]
 # ============================================================
 
@@ -11,9 +11,9 @@ options:
     boss-base-dmg: 10
     boss-dmg-per-player: 1.8
     boss-max-dmg: 38
-    boss-base-pot: 80000
-    boss-pot-per-player: 25000
-    boss-kill-bonus: 15000
+    boss-base-pot: 250000
+    boss-pot-per-player: 80000
+    boss-kill-bonus: 50000
 
 function emNightBossAlive() :: boolean:
     if {nb::boss} is set:
@@ -123,7 +123,7 @@ on death:
     if {_totalDmg} > 0:
         broadcast "&4══════════════════════════════════════════════════"
         broadcast "&6&l★ BOSS ĐÊM ĐÃ BỊ HẠ GỤC! ★"
-        broadcast "&eChia quỹ thưởng &a%emFormatMoney({_pot})%$ &etheo %% sát thương (đã gộp Thần Tài):"
+        broadcast "&eChia quỹ thưởng &a%emFormatMoney({_pot})%$ &etheo %% sát thương:"
         loop {nb::dmg::*}:
             set {_u} to loop-index
             set {_share} to loop-value / {_totalDmg}

@@ -17,6 +17,9 @@ function openMainHubGUI(p: player):
         set slot loop-value of {_gui} to {_pane}
     set {_pha} to mod(floor(max(0, {em::day} ? 0)), 8)
     set {_evLabel} to emActiveEventName()
+    if {em::active} is "MINING" or "FISHING":
+        set {_evMultTxt} to emActivityMultText({em::active})
+        set {_evLabel} to "%{_evLabel}% &e&l%{_evMultTxt}%"
     set slot 4 of {_gui} to 1 of clock named "&e&l✦ TRẠNG THÁI SERVER ✦" with lore "&7Mùa: %fourSeasonColor()%%fourSeasonName()% &7(Ngày %({_pha} + 1)%/8)", "&7Mùa Giải: &e#%{season::id} ? 1% &7(%seasonCurrentThemeName()%)" and "&7Sự kiện hiện tại: &a%{_evLabel}%"
 
     # 4 mục chính gọn gàng (+1 nút Admin nếu có quyền)

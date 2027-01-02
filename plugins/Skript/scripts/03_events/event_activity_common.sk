@@ -3,17 +3,56 @@
 # Khởi động/kết thúc sự kiện 2 ngày & chống farm block đặt tay
 # ============================================================
 
+function emRollActivityMult() :: number:
+    set {_r} to random integer between 1 and 100
+    if {_r} <= 55:
+        return 2
+    if {_r} <= 85:
+        return 3
+    return 4
+
+function emActivityMult() :: number:
+    if {em::active} is "MINING" or "FISHING":
+        set {_m} to {em::activity-mult} ? 2
+        if {_m} > 0:
+            return {_m}
+        return 2
+    return 1
+
+function emActivityMultText(code: text) :: text:
+    if {_code} is "MINING":
+        return "x%round(emActivityMult())%"
+    if {_code} is "FISHING":
+        set {_fm} to fishEventHeso()
+        if {_fm} is round({_fm}):
+            return "x%round({_fm})%"
+        return "x%{_fm}%"
+    return ""
+
 function startActivityEvent(code: text, durDays: number):
     set {_baseName} to emEventDisplayName({_code})
     set {_name} to emActiveEventName()
+    set {_multTag} to ""
+    if {_code} is "MINING" or "FISHING":
+        if {em::activity-mult-preset} is set:
+            set {em::activity-mult} to {em::activity-mult-preset}
+            delete {em::activity-mult-preset}
+        else:
+            set {em::activity-mult} to emRollActivityMult()
+        set {_multTag} to " %emActivityMultText({_code})%"
+    else:
+        delete {em::activity-mult}
+        delete {em::activity-mult-preset}
     broadcast "&6══════════════════════════════════════════════════"
-    broadcast "&e&l★ %{_name}% &7(%{_baseName}% • %{_durDays}% NGÀY) &e&l★"
+    broadcast "&e&l★ %{_name}% &7(%{_baseName}%%{_multTag}% • %{_durDays}% NGÀY) &e&l★"
     if {_code} is "HARVEST":
         broadcast "&aThu hoạch nông sản chín nhận &eTIỀN MẶT TRỰC TIẾP &avà bonus nông sản!"
     else if {_code} is "MINING":
-        broadcast "&7Đào quặng tự nhiên nhận &eTIỀN MẶT TRỰC TIẾP &7(cộng dồn mùa Thu tăng tỷ lệ rơi quặng)!"
+        set {_mTxt} to emActivityMultText({_code})
+        broadcast "&7Đào quặng tự nhiên nhận &eTIỀN MẶT TRỰC TIẾP &7| Hệ số mạch quặng quý & thưởng: &e&l%{_mTxt}% &7(cộng dồn mùa Thu)!"
     else if {_code} is "FISHING":
-        broadcast "&bCâu cá nhận &eTIỀN MẶT TRỰC TIẾP &bkhi bắt trúng cá quý & tăng tỷ lệ cá hiếm!"
+        set {_mTxt} to emActivityMultText({_code})
+        broadcast "&bCâu cá nhận &eTIỀN MẶT TRỰC TIẾP &bkhi bắt trúng cá quý | Tỷ lệ cá hiếm: &e&l%{_mTxt}%&b!"
     else if {_code} is "COMBAT":
         broadcast "&cHạ quái vật tự nhiên nhận &eTHÊM TIỀN MẶT &cvà XP bonus!"
     else if {_code} is "TRADING":
@@ -21,7 +60,7 @@ function startActivityEvent(code: text, durDays: number):
     else if {_code} is "ALCHEMY":
         broadcast "&dPha thuốc / phù phép nhận &eTIỀN THƯỞNG &dvà điểm LV!"
     broadcast "&6══════════════════════════════════════════════════"
-    send title "&6&l%{_name}%" with subtitle "&f%{_baseName}% • %{_durDays}% ngày • Nhận tiền trực tiếp!" to all players for 4 seconds
+    send title "&6&l%{_name}%" with subtitle "&f%{_baseName}%%{_multTag}% • %{_durDays}% ngày • Nhận tiền trực tiếp!" to all players for 4 seconds
     play sound "ui.toast.challenge_complete" with volume 0.9 and pitch 1.1 to all players
 
 function endActivityEvent(code: text):

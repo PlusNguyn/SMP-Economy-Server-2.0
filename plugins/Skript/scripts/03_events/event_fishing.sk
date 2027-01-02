@@ -170,7 +170,7 @@ function fishEventHeso() :: number:
         if {cauca::heso} > 0:
             return {cauca::heso}
     if {em::active} is "FISHING":
-        return 2.0
+        return emActivityMult()
     return 1.0
 
 function fishRateMultiplier(p: player) :: number:
@@ -642,7 +642,8 @@ function openCauCaGUI(p: player):
     set name of {_info} to "&b&l✦ TỈ LỆ & BUFF CÂU CÁ ✦"
     set lore of {_info} to "&7Hệ số hiện tại: &ax%{_hesoShow}%" and "&7Mùa: %fourSeasonColor()%%fourSeasonName()% &7(x%fourSeasonRareMultiplier()%)"
     if {em::active} is "FISHING":
-        add "&bHội Câu Cá đang mở (x%fishEventHeso()%)" to lore of {_info}
+        set {_fmTxt} to emActivityMultText("FISHING")
+        add "&b★ Hội Câu Cá đang mở: &e&l%{_fmTxt}%" to lore of {_info}
     if fishHasVipRod({_p}) is true:
         add "&3Cần Hải Vương: Tự kéo, +40%% cơ hội, +35%% kg, +500$/cá" to lore of {_info}
     if {vq::bait-sec::%uuid of {_p}%} is set:

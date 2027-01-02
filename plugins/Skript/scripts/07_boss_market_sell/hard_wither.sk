@@ -45,12 +45,12 @@ options:
     shockwave-interval: 20
     shockwave-radius: 15
     shockwave-percent: 0.5
-    reward-money: 100000
-    reward-netherite-block: 2               # Thay thế 2 Orichalcum của bản cũ
-    reward-xp: 1395                         # Kinh nghiệm tương đương 30 cấp (cấp 0 -> 30)
+    reward-money: 250000
+    reward-netherite-block: 3               # Thay thế Orichalcum của bản cũ
+    reward-xp: 2920                         # Kinh nghiệm tương đương 40 cấp (cấp 0 -> 40)
     min-participation-damage: 100           # Sát thương tối thiểu để nhận thưởng tham gia
-    killer-bonus-money: 50000               # Tiền thưởng thêm cho người kết liễu
-    killer-bonus-xp: 465                    # XP thưởng thêm cho người kết liễu
+    killer-bonus-money: 100000              # Tiền thưởng thêm cho người kết liễu
+    killer-bonus-xp: 915                    # XP thưởng thêm cho người kết liễu
     reward-cap-per-season: 2                # Số lượt nhận thưởng lớn tối đa / người / mùa
     second-boss-reward-mult: 1.5            # Hệ số nhân thưởng tiền/XP cho Hard Wither thứ 2+ trong mùa
     second-boss-item-mult: 2                # Hệ số nhân item (Khối Netherite, Nether Star) cho con thứ 2+ trong mùa
@@ -476,7 +476,7 @@ function hardwitherDefeat(killerUuid: text, deathLoc: location, fromDeathEvent: 
     set {_starCount} to round(1 * {_itemMult})
     set {_totalXp} to {_partXp} + {_bonusXp}
     set {_totalMoney} to {_partMoney} + {_bonusMoney}
-    set {_xpNote} to "(tương đương 30 cấp)"
+    set {_xpNote} to "(tương đương 40 cấp)"
     if {_rewardMult} > 1:
         set {_xpNote} to "(x%{_rewardMult}% cường hóa)"
 

@@ -102,7 +102,11 @@ command /eventmanager [<text>] [<text>] [<text>]:
             set {_pha} to mod({em::day}, 8)
             send "&6--- EventManager (Chu kỳ 8 ngày) ---"
             send "&eNgày: &f%{em::day}% &e| Pha: &f%{_pha}%/7 &7(%getCyclePhaName({_pha})%)"
-            send "&eActive: &f%{em::active}% &7(%emActiveEventName()%) &e| EvA: &f%{em::cycle-evA}% &e| EvB: &f%{em::cycle-evB}%"
+            set {_activeLabel} to emActiveEventName()
+            if {em::active} is "MINING" or "FISHING":
+                set {_activeMultTxt} to emActivityMultText({em::active})
+                set {_activeLabel} to "%{_activeLabel}% %{_activeMultTxt}%"
+            send "&eActive: &f%{em::active}% &7(%{_activeLabel}%) &e| EvA: &f%{em::cycle-evA}% &e| EvB: &f%{em::cycle-evB}%"
             send "&eMùa: %fourSeasonColor()%%fourSeasonName()% &e| Sàn CK mở: &f%ckIsMarketOpen()%"
             stop
         if {_act} is "stop":
@@ -125,8 +129,17 @@ command /eventmanager [<text>] [<text>] [<text>]:
         if {_act} is "start":
             set {_t} to arg-2 in upper case
             if {_t} is "HARVEST" or "MINING" or "FISHING" or "COMBAT" or "TRADING" or "ALCHEMY":
+                delete {em::activity-mult-preset}
+                if {_t} is "MINING" or "FISHING":
+                    set {_preset} to arg-3 parsed as number
+                    if {_preset} is 2 or 3 or 4:
+                        set {em::activity-mult-preset} to {_preset}
                 emBegin({_t}, 2)
-                send "&aĐã bật %{_t}% (2 ngày)."
+                if {_t} is "MINING" or "FISHING":
+                    set {_mTxt} to emActivityMultText({_t})
+                    send "&aĐã bật %{_t}% %{_mTxt}% (2 ngày)."
+                else:
+                    send "&aĐã bật %{_t}% (2 ngày)."
             else if {_t} is "BUILDERS_DAY" or "KIENTHIET":
                 emBegin("BUILDERS_DAY", 1)
                 send "&aĐã bật Kiến Thiết."
@@ -154,4 +167,4 @@ command /eventmanager [<text>] [<text>] [<text>]:
             loop {em::eco-out::*}:
                 send "&c- OUT &f%loop-index%: &e%emFormatMoney(loop-value)%$"
             stop
-        send "&e/eventmanager status | gui | start <loại> | stop | setday <số> | eco [reset]"
+        send "&e/eventmanager status | gui | start <loại> [2|3|4] | stop | setday <số> | eco [reset]"

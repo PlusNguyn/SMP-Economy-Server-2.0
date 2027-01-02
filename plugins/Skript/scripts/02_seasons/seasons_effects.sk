@@ -24,6 +24,38 @@ options:
     winter-cold-dmg-interval-seconds: 30
     winter-cold-dmg-hearts: 1
 
+function fourSeasonIsPermanentIceBiome(loc: location) :: boolean:
+    set {_b} to "%biome at {_loc}%" in lower case
+    replace all "minecraft:" with "" in {_b}
+    replace all " " with "_" in {_b}
+    if {_b} is "frozen_ocean" or "deep_frozen_ocean" or "frozen_peaks" or "ice_spikes":
+        return true
+    return false
+
+function fourSeasonIsNaturalIceBase(b: block) :: boolean:
+    set {_t} to type of {_b}
+    if {_t} is water or ice or frosted ice or dirt or grass block or sand or red sand or gravel or clay or mud or stone or deepslate or coarse dirt or podzol or rooted dirt or seagrass or tall seagrass or kelp or kelp plant or soul sand or magma block or obsidian or prismarine:
+        return true
+    return false
+
+function fourSeasonMeltIceStack(startBlock: block):
+    set {_cur} to {_startBlock}
+    loop 4 times:
+        set {_ct} to type of {_cur}
+        if {_ct} is not ice:
+            if {_ct} is not frosted ice:
+                stop loop
+        set {_cLoc} to location of {_cur}
+        if {em::placed::%{_cLoc}%} is true:
+            stop loop
+        if {four::placed-ice::%{_cLoc}%} is true:
+            stop loop
+        if {_ct} is ice:
+            if fourSeasonIsNaturalIceBase(block below {_cur}) is false:
+                stop loop
+        set block at {_cLoc} to water
+        set {_cur} to block below {_cur}
+
 function fourSeasonThawResetState():
     delete {four::thawed::*}
     delete {four::thaw-ring::*}
@@ -32,7 +64,7 @@ function fourSeasonThawResetState():
     delete {four::thaw-done-chunk::*}
     delete {four::thaw-p-idx}
 
-function fourSeasonThawChunk(w: world, cx: number, cz: number):
+function fourSeasonThawChunk(w: world, cx: number, cz: number, meltSnow: boolean):
     set {_baseX} to {_cx} * 16
     set {_baseZ} to {_cz} * 16
     loop integers from 0 to 15:
@@ -47,37 +79,57 @@ function fourSeasonThawChunk(w: world, cx: number, cz: number):
             set {_t} to type of {_top}
             set {_above} to block above {_top}
             set {_at} to type of {_above}
-            set {_hasSnow} to false
-            if {_at} is snow:
-                set {_hasSnow} to true
-            else if {_t} is snow:
-                set {_hasSnow} to true
-            set {_hasIce} to false
-            if {_t} is ice or frosted ice:
-                set {_hasIce} to true
-            if {_hasSnow} is false:
-                if {_hasIce} is false:
-                    continue
+            set {_isPermIce} to fourSeasonIsPermanentIceBiome({_topLoc})
+            set {_isCold} to false
             if fourSeasonClimateAtLoc({_topLoc}) is "cold":
-                continue
-            if {_at} is snow:
-                set block at location of {_above} to air
+                set {_isCold} to true
+
+            if {_meltSnow} is true:
+                if {_isCold} is false:
+                    if {_at} is snow:
+                        set block at location of {_above} to air
+
             if {_t} is snow:
-                set block at {_topLoc} to air
                 set {_below} to block below {_top}
                 set {_bt} to type of {_below}
-                if {_bt} is ice:
-                    if {em::placed::%location of {_below}%} is not true:
-                        set block at location of {_below} to water
-                else if {_bt} is frosted ice:
-                    set block at location of {_below} to water
-            else if {_t} is ice:
-                if {em::placed::%{_topLoc}%} is not true:
-                    set block at {_topLoc} to water
-            else if {_t} is frosted ice:
-                set block at {_topLoc} to water
+                if {_bt} is ice or frosted ice:
+                    if {_isPermIce} is false:
+                        set block at {_topLoc} to air
+                        fourSeasonMeltIceStack({_below})
+                    else if {_meltSnow} is true:
+                        if {_isCold} is false:
+                            set block at {_topLoc} to air
+                else if {_meltSnow} is true:
+                    if {_isCold} is false:
+                        set block at {_topLoc} to air
+            else if {_t} is ice or frosted ice:
+                if {_isPermIce} is false:
+                    fourSeasonMeltIceStack({_top})
+            else if {_isPermIce} is false:
+                if {_t} is water:
+                    set {_cur} to block below {_top}
+                    loop 3 times:
+                        set {_ct} to type of {_cur}
+                        if {_ct} is ice or frosted ice:
+                            fourSeasonMeltIceStack({_cur})
+                            stop loop
+                        else if {_ct} is not water:
+                            stop loop
+                        set {_cur} to block below {_cur}
+                else:
+                    set {_tName} to "%{_t}%" in lower case
+                    if {_tName} contains "leaves" or "log" or "wood" or "lily" or "sugar cane" or "bamboo" or "grass" or "fern" or "vine" or "moss" or "bush" or "flower":
+                        set {_cur} to block below {_top}
+                        loop 12 times:
+                            set {_ct} to type of {_cur}
+                            if {_ct} is ice or frosted ice:
+                                if type of block above {_cur} is snow:
+                                    set block at location of block above {_cur} to air
+                                fourSeasonMeltIceStack({_cur})
+                                stop loop
+                            set {_cur} to block below {_cur}
 
-function fourSeasonThawNextChunk(p: player, w: world) :: boolean:
+function fourSeasonThawNextChunk(p: player, w: world, meltSnow: boolean) :: boolean:
     set {_uuid} to uuid of {_p}
     set {_wn} to name of {_w}
     set {_pcx} to floor((x-coordinate of {_p}) / 16)
@@ -130,7 +182,7 @@ function fourSeasonThawNextChunk(p: player, w: world) :: boolean:
         set {four::thawed::%{_cKey}%} to true
         set {four::thaw-ring::%{_uuid}%} to {_r}
         set {four::thaw-idx::%{_uuid}%} to {_idx}
-        fourSeasonThawChunk({_w}, {_cx}, {_cz})
+        fourSeasonThawChunk({_w}, {_cx}, {_cz}, {_meltSnow})
         return true
     set {four::thaw-ring::%{_uuid}%} to {_r}
     set {four::thaw-idx::%{_uuid}%} to {_idx}
@@ -165,12 +217,12 @@ every {@weather-interval-seconds} seconds:
         chance of 55%:
             set weather in {_w} to rainy
 
-# Tan băng & tuyết dần khi bước sang Xuân / Hạ
+# Tan băng tồn đọng ở mọi mùa (chỉ tan tuyết ở Xuân / Hạ)
 every {@thaw-interval-ticks} ticks:
     set {_id} to fourSeasonId()
-    if {_id} is not 0:
-        if {_id} is not 1:
-            stop
+    set {_meltSnow} to false
+    if {_id} is 0 or 1:
+        set {_meltSnow} to true
     set {_w} to emWorld()
     if {_w} is not set:
         stop
@@ -186,7 +238,7 @@ every {@thaw-interval-ticks} ticks:
     loop {_cnt} times:
         set {_pi} to mod({_start} - 1 + loop-value - 1, {_cnt}) + 1
         set {_p} to {_plist::%{_pi}%}
-        if fourSeasonThawNextChunk({_p}, {_w}) is true:
+        if fourSeasonThawNextChunk({_p}, {_w}, {_meltSnow}) is true:
             stop loop
 
 # Hiệu ứng sinh tồn 4 mùa (mỗi 3s)
@@ -385,6 +437,14 @@ every {@tick-interval-seconds} seconds:
 # CẤM đóng băng nước tự nhiên thành băng ở mọi mùa và mọi thế giới
 on form of ice:
     cancel event
+
+on place of ice with priority monitor:
+    if event is not cancelled:
+        set {four::placed-ice::%location of event-block%} to true
+
+on break of ice with priority monitor:
+    if event is not cancelled:
+        delete {four::placed-ice::%location of event-block%}
 
 # Xuân: cây trồng lớn nhanh (+40%) + mía/tre (+30%)
 on grow with priority monitor:

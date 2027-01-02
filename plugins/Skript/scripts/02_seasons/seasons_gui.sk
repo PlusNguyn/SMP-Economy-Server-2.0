@@ -42,7 +42,7 @@ function openFourSeasonGUI(p: player):
     set slot 12 of {_gui} to 1 of sunflower named "&e&lMùa Hạ &7(Nắng nóng)" with lore "&a✔ &7+12%% tỉ lệ cá quý", "&c⚠ &7Phơi nắng tụt đói nhẹ • giáp nặng Mệt Mỏi I" and "&c⚠ &7+20%% sát thương lửa &8(mưa dông)"
     set slot 14 of {_gui} to 1 of pumpkin named "&6&lMùa Thu &7(Thu hoạch)" with lore "&a✔ &7+{@autumn-ore-bonus-chance}%% rơi quặng • 18%% thêm quà cây/gỗ", "&a✔ &7Giảm 20%% sát thương rơi" and "&c⚠ &7Gió giật đẩy nhẹ trên cao/mưa"
     set {_dmgHp} to {@winter-cold-dmg-hearts} * 2
-    set slot 16 of {_gui} to 1 of snowball named "&b&lMùa Đông &7(Giá rét)" with lore "&a✔ &7Quái đêm +100–250$ & 2–5 XP", "&a✔ &7Giáp da/lửa/Cánh Bắc Cực miễn lạnh", "&c⚠ &7Lạnh: Chậm I, tụt đói, -%{_dmgHp}% HP/{@winter-cold-dmg-interval-seconds}s" and "&8Không đóng băng mặt nước"
+    set slot 16 of {_gui} to 1 of snowball named "&b&lMùa Đông &7(Giá rét)" with lore "&a✔ &7Quái đêm +100–250$ & 2–5 XP", "&a✔ &7Giáp da/lửa/Cánh Bắc Cực miễn lạnh" and "&c⚠ &7Lạnh: Chậm I, tụt đói, -%{_dmgHp}% HP/{@winter-cold-dmg-interval-seconds}s"
 
     set slot 18 of {_gui} to 1 of arrow named "&e&l◀ Quay về /sukien"
     set slot 22 of {_gui} to 1 of clock named "&a&lLàm Mới"
